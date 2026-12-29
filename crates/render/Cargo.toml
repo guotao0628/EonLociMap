@@ -1,0 +1,13 @@
+[package]
+name="eonloci-render"
+edition.workspace=true
+version.workspace=true
+license.workspace=true
+publish=false
+
+[dependencies]
+eonloci-core.workspace=true
+
+tiny-skia={version="0.12",default-features=false,features=["std"]}
+
+

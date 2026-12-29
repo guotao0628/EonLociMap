@@ -1,0 +1,13 @@
+[package]
+name="eonloci-source"
+edition.workspace=true
+version.workspace=true
+license.workspace=true
+publish=false
+
+[dependencies]
+eonloci-core.workspace=true
+
+
+
+
