@@ -6,16 +6,17 @@
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-v0.1.0 开发预览。拖动滨河街区、以光标为中心缩放，查看五个模拟站点。示例为合成数据，不表示真实地点。默认不访问地图服务。
+v0.2.0 开发预览。支持本地 GeoJSON 点、线、面图层、样式与属性拾取。[更新日志](CHANGELOG.md) · 拖动滨河街区、以光标为中心缩放，查看五个模拟站点。示例为合成数据，不表示真实地点。默认不访问地图服务。
 
-The preview shares Web Mercator camera math and a CPU renderer across a Windows window and a browser canvas. The web adapter also accepts XYZ tiles. The offline scene is finite. Reset the view if you pan outside it. No GPU backend, GeoJSON loader or published npm package yet.
+The preview shares Web Mercator camera math and a CPU renderer across a Windows window and a browser canvas. The web adapter also accepts XYZ tiles. The offline scene is finite. Reset the view if you pan outside it. Click a feature to inspect its attributes. No GPU backend or published npm package yet.
 
 ## Windows
 
-安装稳定版 Rust（本版使用 1.100.0 测试）与 MSVC C++ 构建工具。拖动平移，滚轮缩放，空格复位。
+安装稳定版 Rust（本版使用 1.100.0 测试）与 MSVC C++ 构建工具。拖动平移，滚轮缩放，空格复位。按 1–3 切换图层，点击查看标题栏属性。打开本地文件可运行下方第二条命令。
 
 ```sh
 cargo run --locked --release -p eonloci-map
+cargo run --locked --release -p eonloci-map -- fixtures/river.geojson
 ```
 
 ## Build & test

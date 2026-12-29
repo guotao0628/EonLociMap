@@ -141,3 +141,5 @@ fn layer() {
         draw(v, 400, 300, false).data()
     );
 }
+pub mod vector;
+pub const BACKGROUND: Color = Color::WHITE;

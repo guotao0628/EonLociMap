@@ -4,6 +4,8 @@ use std::cell::RefCell;
 #[derive(Default)]
 struct State {
     v: View,
+    layers: Layers,
+    io: Vec<u8>,
     data: Vec<u8>,
     tiles: Vec<f64>,
 }
@@ -32,7 +34,9 @@ pub extern "C" fn value(k: u32) -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(w: u32, h: u32, route: bool) -> *const u8 {
     MAP.with_borrow_mut(|m| {
-        m.data = draw(m.v, w, h, route).take();
+        let mut p = draw(m.v, w, h, route);
+        m.layers.paint(&mut p, m.v);
+        m.data = p.take();
         m.data.as_ptr()
     })
 }
@@ -45,5 +49,85 @@ pub extern "C" fn xyz(w: u32, h: u32) -> *const f64 {
                 .extend([t.z as f64, t.x as f64, t.y as f64, t.left, t.top, t.size])
         }
         m.tiles.as_ptr()
+    })
+}
+
+use eonloci_render::vector::{Layers, demo};
+use serde_json::{Value as V, json};
+#[unsafe(no_mangle)]
+pub extern "C" fn input(len: usize) -> *mut u8 {
+    MAP.with_borrow_mut(|m| {
+        m.io.resize(len, 0);
+        m.io.as_mut_ptr()
+    })
+}
+impl State {
+    fn apply(&mut self) -> Result<V, String> {
+        let a: V = serde_json::from_slice(&self.io).map_err(|e| e.to_string())?;
+        let name = a[1].as_str().unwrap_or_default();
+        match a[0].as_str().unwrap_or_default() {
+            "demo" => self.layers = demo(),
+            "add" => self.layers.add(name, &a[2], &a[3])?,
+            "visible" => self
+                .layers
+                .visible(name, a[2].as_bool().ok_or("expected boolean")?)?,
+            "style" => self.layers.style(name, &a[2])?,
+            "move" => self.layers.reorder(
+                name,
+                a[2].as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("invalid index")?,
+            )?,
+            "remove" => self.layers.remove(name)?,
+            "list" => return Ok(self.layers.list()),
+            "pick" => {
+                return Ok(self.layers.pick(
+                    self.v,
+                    a[1].as_f64().ok_or("bad x")?,
+                    a[2].as_f64().ok_or("bad y")?,
+                ));
+            }
+            "fit" => {
+                self.v = self.layers.fit(
+                    name,
+                    a[2].as_u64().unwrap_or_default() as u32,
+                    a[3].as_u64().unwrap_or_default() as u32,
+                )?
+            }
+            _ => return Err("unknown operation".into()),
+        }
+        Ok(V::Null)
+    }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn command() -> *const u8 {
+    MAP.with_borrow_mut(|m| {
+        let result = match m.apply() {
+            Ok(value) => json!({"value":value}),
+            Err(error) => json!({"error":error}),
+        };
+        m.io = result.to_string().into_bytes();
+        m.io.as_ptr()
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn output_len() -> usize {
+    MAP.with_borrow(|m| m.io.len())
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn overlay(w: u32, h: u32) -> *const u8 {
+    MAP.with_borrow_mut(|m| {
+        let mut p = eonloci_render::Pixmap::new(w, h).unwrap();
+        m.layers.paint(&mut p, m.v);
+        m.data = p.take();
+        for px in m.data.as_chunks_mut::<4>().0 {
+            let a = px[3] as u32;
+            if a > 0 && a < 255 {
+                for x in &mut px[..3] {
+                    *x = ((*x as u32 * 255 + a / 2) / a) as u8
+                }
+            }
+        }
+        m.data.as_ptr()
     })
 }

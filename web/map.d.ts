@@ -1,4 +1,8 @@
+export type Style = {stroke?:string;fill?:string;width?:number;radius?:number}
+export interface Hit { layer:string; index:number; id:string|number|null; type:'Point'|'LineString'|'Polygon'; properties:Record<string,unknown>|null }
 export interface Options {
+  blank?: boolean
+  onPick?: (feature:Hit|null)=>void
   center?: [longitude:number, latitude:number]
   zoom?: number
   xyz?: string
@@ -9,5 +13,14 @@ export declare function createMap(canvas:HTMLCanvasElement, bytes:ArrayBuffer | 
   reset():void
   zoom(delta:number,x?:number,y?:number):void
   setRoute(visible:boolean):void
+  addGeoJSON(name:string, data:string|object, style?:Style):void
+  listLayers():Array<{name:string;visible:boolean;count:number}>
+  setVisible(name:string,visible:boolean):void
+  setStyle(name:string,style:Style):void
+  moveLayer(name:string,index:number):void
+  removeLayer(name:string):void
+  fitLayer(name:string):void
+  setBlank(value:boolean):void
+  pick(x:number,y:number):Hit|null
   destroy():void
 }>
