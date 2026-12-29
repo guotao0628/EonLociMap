@@ -13,4 +13,7 @@ jobs:
       - run: cargo +stable test --workspace --locked
       - run: cargo +stable run --locked -p eonloci-map -- --smoke
       - run: cargo +stable build --release --locked -p eonloci-wasm --target wasm32-unknown-unknown
+      - run: cargo +stable build --release --locked -p eonloci-map
+      - run: cargo +stable run --locked -p eonloci-map -- --smoke fixtures/river.geojson
       - run: node web/smoke.mjs
+      - run: node web/parity.mjs

@@ -10,6 +10,9 @@ pub struct Tile {
 }
 /// Slippy map tiles with horizontal wrap and no vertical wrap.
 pub fn tiles(v: View, w: u32, h: u32) -> Vec<Tile> {
+    if w == 0 || h == 0 {
+        return Vec::new();
+    }
     let z = v.zoom().floor() as u32;
     let n = 1i64 << z;
     let size = v.world() / n as f64;
@@ -43,4 +46,13 @@ fn pole() {
             .iter()
             .all(|t| t.y < 2 && t.x < 2)
     )
+}
+#[test]
+fn empty_and_exact_edges() {
+    let v = View::default();
+    assert!(tiles(v, 0, 600).is_empty());
+    assert!(tiles(v, 800, 0).is_empty());
+    let t = tiles(View::new(0., 0., 1.), 512, 512);
+    assert_eq!(t.len(), 4);
+    assert_eq!((t[3].x, t[3].y), (1, 1));
 }

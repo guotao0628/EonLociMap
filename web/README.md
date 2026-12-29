@@ -18,7 +18,7 @@ const map = await createMap(document.querySelector('canvas'), bytes, {
 
 Use finite numeric inputs. Longitude precedes latitude. Use zoom 11–16 for the demo or 1–19 for XYZ. The canvas backing size is capped at 4096 pixels per axis. Call destroy on teardown. Each canvas owns its WASM instance. Frame and tile pointers are borrowed only until the next mutating call.
 
-## v0.2.0 · GeoJSON
+## GeoJSON · v0.1.0-alpha.1
 
 ```js
 // In a module with canvas and bytes as in the example above:

@@ -1,0 +1,99 @@
+// Optional acceptance test. Run from the workspace root with Playwright and Edge.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
+const wasm=readFileSync(process.env.MAP_WASM || 'target/wasm32-unknown-unknown/release/eonloci_wasm.wasm')
+const js=readFileSync(process.env.MAP_JS || 'web/map.js')
+async function main(){
+  const browser=await chromium.launch({channel:'msedge',headless:true})
+  try {
+    for(const dpr of [1,2]){
+      const page=await browser.newPage({deviceScaleFactor:dpr,viewport:{width:1100,height:800}})
+      const errors=[]
+      page.on('pageerror',e=>errors.push(e.message))
+      await page.route('**/*',r=>{
+        const path=new URL(r.request().url()).pathname
+        if(path==='/map.js')return r.fulfill({body:js,contentType:'text/javascript'})
+        if(path==='/map.wasm')return r.fulfill({body:wasm,contentType:'application/wasm'})
+        return r.fulfill({body:'<body style="margin:0"><canvas tabindex="0" style="width:960px;height:600px;touch-action:pan-y"></canvas></body>',contentType:'text/html'})
+      })
+      await page.goto('http://localhost/')
+      if(process.env.MAP_EVIDENCE && dpr===1){
+        const dir=process.env.MAP_EVIDENCE
+        const {join}=require('node:path')
+        const {writeFileSync}=require('node:fs')
+        for(const name of ['native','wasm']){
+          const frame=readFileSync(join(dir,name+'.rgba'))
+          const png=await page.evaluate(data=>{
+            const canvas=document.createElement('canvas')
+            canvas.width=960;canvas.height=600
+            canvas.getContext('2d').putImageData(new ImageData(Uint8ClampedArray.from(atob(data),c=>c.charCodeAt(0)),960,600),0,0)
+            return canvas.toDataURL().split(',')[1]
+          },frame.toString('base64'))
+          writeFileSync(join(dir,name+'.png'),Buffer.from(png,'base64'))
+        }
+      }
+      const report=await page.evaluate(async()=>{
+        const {createMap}=await import('/map.js')
+        const bytes=await (await fetch('/map.wasm')).arrayBuffer()
+        const c=document.querySelector('canvas')
+        const tick=()=>new Promise(r=>requestAnimationFrame(r))
+        const check=(b,why)=>{if(!b)throw Error(why)}
+        const fails=fn=>{try{fn();return false}catch{return true}}
+        const hits=[]
+        const map=await createMap(c,bytes,{onPick:h=>hits.push(h?.id)})
+        await tick()
+        check(map.pick(445,366)?.id===3,'station 3')
+        window.initialFrame=c.toDataURL().split(',')[1]
+        map.zoom(1,-35,66)
+        await tick()
+        check(map.pick(445,366)?.id===3,'station anchor')
+        map.reset()
+        await tick()
+        map.setVisible('stops',false)
+        check(map.pick(445,366)?.layer==='route','visibility')
+        map.setStyle('route',{stroke:'#ff0000',width:10})
+        await tick()
+        check(c.getContext('2d').getImageData(445,366,1,1).data.join()==='255,0,0,255','style pixel')
+        map.moveLayer('park',2)
+        check(map.pick(445,366)?.layer==='park','order')
+        map.removeLayer('park')
+        check(fails(()=>map.zoom(NaN)),'invalid zoom')
+        map.destroy();map.destroy()
+        check(c.style.touchAction==='pan-y' && fails(()=>map.listLayers()),'destroy')
+        for(let i=0;i<100;i++) (await createMap(c,bytes,{blank:true})).destroy()
+        const viewer=await createMap(c,bytes,{blank:true,onPick:h=>hits.push(h?.id)})
+        viewer.addGeoJSON('cross',{type:'Feature',id:'A',geometry:{type:'MultiLineString',coordinates:[[[179,0],[-179,0]]]}})
+        viewer.fitLayer('cross')
+        await tick()
+        check(viewer.pick(480,300)?.id==='A','dateline')
+        c.style.width='0px'
+        check(viewer.pick(0,0)===null && fails(()=>viewer.fitLayer('cross')),'zero width')
+        c.style.width='5000px'
+        await tick();await tick()
+        check(viewer.pick(2500,300)?.id==='A','capped canvas')
+        c.style.width='960px'
+        await tick();await tick()
+        window.hits=hits
+        window.viewer=viewer
+        return [c.width,c.height]
+      })
+      assert.deepEqual(report,[960,600])
+      if(process.env.MAP_EVIDENCE) require('node:fs').writeFileSync(
+        require('node:path').join(process.env.MAP_EVIDENCE,'edge-dpr'+dpr+'.png'),
+        Buffer.from(await page.evaluate(()=>window.initialFrame),'base64'))
+      await page.mouse.click(480,300)
+      await page.mouse.move(480,300)
+      await page.mouse.down()
+      await page.mouse.move(550,310)
+      await page.mouse.move(480,300)
+      await page.mouse.up()
+      assert.deepEqual(await page.evaluate(()=>window.hits),['A'])
+      await page.evaluate(()=>window.viewer.destroy())
+      assert.deepEqual(errors,[])
+      console.log('Edge OK',browser.version(),'DPR',dpr)
+      await page.close()
+    }
+  } finally {await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

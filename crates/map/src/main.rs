@@ -30,7 +30,17 @@ fn main() -> Result<(), String> {
         local: false,
     };
     let mut smoke = false;
+    let mut rgba = false;
     for arg in std::env::args().skip(1) {
+        if arg == "--version" {
+            println!("EonLociMap {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        if arg == "--rgba" {
+            rgba = true;
+            smoke = true;
+            continue;
+        }
         if arg == "--smoke" {
             smoke = true;
             continue;
@@ -47,7 +57,19 @@ fn main() -> Result<(), String> {
     if smoke {
         let p = scene.render(scene.home, 960, 600);
         if !scene.local {
-            assert_eq!(scene.layers.pick(scene.home, -35., 66.)["id"], 3)
+            let hit = scene.layers.pick(scene.home, -35., 66.);
+            assert_eq!(hit["id"], 3);
+            assert_eq!(hit["layer"], "stops");
+            if !rgba {
+                println!("station=3 layers=park,route,stops");
+            }
+        }
+        if rgba {
+            use std::io::Write;
+            return std::io::stdout()
+                .lock()
+                .write_all(p.data())
+                .map_err(|e| e.to_string());
         }
         println!(
             "{} x {} RGBA OK {}",

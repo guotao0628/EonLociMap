@@ -9,6 +9,10 @@ struct State {
     data: Vec<u8>,
     tiles: Vec<f64>,
 }
+const MAX_INPUT: usize = 8 * 1024 * 1024;
+fn valid_size(w: u32, h: u32) -> bool {
+    (1..=4096).contains(&w) && (1..=4096).contains(&h)
+}
 thread_local! {static MAP:RefCell<State>=RefCell::default();}
 #[unsafe(no_mangle)]
 pub extern "C" fn reset(lon: f64, lat: f64, z: f64) {
@@ -33,6 +37,9 @@ pub extern "C" fn value(k: u32) -> f64 {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(w: u32, h: u32, route: bool) -> *const u8 {
+    if !valid_size(w, h) {
+        return std::ptr::null();
+    }
     MAP.with_borrow_mut(|m| {
         let mut p = draw(m.v, w, h, route);
         m.layers.paint(&mut p, m.v);
@@ -44,6 +51,9 @@ pub extern "C" fn frame(w: u32, h: u32, route: bool) -> *const u8 {
 pub extern "C" fn xyz(w: u32, h: u32) -> *const f64 {
     MAP.with_borrow_mut(|m| {
         m.tiles.clear();
+        if !valid_size(w, h) {
+            return std::ptr::null();
+        }
         for t in eonloci_source::tiles(m.v, w, h) {
             m.tiles
                 .extend([t.z as f64, t.x as f64, t.y as f64, t.left, t.top, t.size])
@@ -57,6 +67,10 @@ use serde_json::{Value as V, json};
 #[unsafe(no_mangle)]
 pub extern "C" fn input(len: usize) -> *mut u8 {
     MAP.with_borrow_mut(|m| {
+        if len > MAX_INPUT {
+            m.io.clear();
+            return std::ptr::null_mut();
+        }
         m.io.resize(len, 0);
         m.io.as_mut_ptr()
     })
@@ -88,11 +102,13 @@ impl State {
                 ));
             }
             "fit" => {
-                self.v = self.layers.fit(
-                    name,
-                    a[2].as_u64().unwrap_or_default() as u32,
-                    a[3].as_u64().unwrap_or_default() as u32,
-                )?
+                let size = |i: usize| {
+                    a[i].as_u64()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .filter(|n| (1..=4096).contains(n))
+                        .ok_or("invalid viewport")
+                };
+                self.v = self.layers.fit(name, size(2)?, size(3)?)?
             }
             _ => return Err("unknown operation".into()),
         }
@@ -116,6 +132,9 @@ pub extern "C" fn output_len() -> usize {
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn overlay(w: u32, h: u32) -> *const u8 {
+    if !valid_size(w, h) {
+        return std::ptr::null();
+    }
     MAP.with_borrow_mut(|m| {
         let mut p = eonloci_render::Pixmap::new(w, h).unwrap();
         m.layers.paint(&mut p, m.v);
@@ -130,4 +149,17 @@ pub extern "C" fn overlay(w: u32, h: u32) -> *const u8 {
         }
         m.data.as_ptr()
     })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounded_buffers() {
+        assert!(input(MAX_INPUT + 1).is_null());
+        assert!(overlay(0, 1).is_null());
+        assert!(frame(4097, 1, false).is_null());
+        assert!(xyz(u32::MAX, u32::MAX).is_null());
+        assert_eq!(value(3), 0.);
+        assert!(!overlay(1, 1).is_null());
+    }
 }

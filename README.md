@@ -6,7 +6,11 @@
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-v0.2.0 开发预览。支持本地 GeoJSON 点、线、面图层、样式与属性拾取。[更新日志](CHANGELOG.md) · 拖动滨河街区、以光标为中心缩放，查看五个模拟站点。示例为合成数据，不表示真实地点。默认不访问地图服务。
+**[v0.1.0-alpha.1 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.1)**
+
+Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
+
+当前源码支持本地 GeoJSON 点、线、面图层、样式与属性拾取。[更新日志](CHANGELOG.md) · 拖动滨河街区、以光标为中心缩放，查看五个模拟站点。示例为合成数据，不表示真实地点。默认不访问地图服务。
 
 The preview shares Web Mercator camera math and a CPU renderer across a Windows window and a browser canvas. The web adapter also accepts XYZ tiles. The offline scene is finite. Reset the view if you pan outside it. Click a feature to inspect its attributes. No GPU backend or published npm package yet.
 
@@ -22,11 +26,19 @@ cargo run --locked --release -p eonloci-map -- fixtures/river.geojson
 ## Build & test
 
 ```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --workspace --locked
 cargo run --locked -p eonloci-map -- --smoke
+cargo run --locked -p eonloci-map -- --smoke fixtures/river.geojson
+cargo build --locked --release -p eonloci-map
 rustup target add wasm32-unknown-unknown
 cargo build --locked --release -p eonloci-wasm --target wasm32-unknown-unknown
+node web/smoke.mjs
+node web/parity.mjs
 ```
+
+另用 `tsc --noEmit --strict web/map.d.ts` 核对类型。在已安装 Playwright 和 Edge 的测试环境中运行 `node web/browser.cjs` 做本地浏览器回归。
 
 将编译出的 `target/wasm32-unknown-unknown/release/eonloci_wasm.wasm` 和 [web/map.js](web/map.js) 放到同一静态站点。参见 [官网源码](https://github.com/guotao0628/EonLociMap-website)。
 

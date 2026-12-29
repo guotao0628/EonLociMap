@@ -6,7 +6,16 @@ export async function createMap(canvas, bytes, options = {}) {
   let drag, start, raf, dead = false, blank = options.blank ?? false
   const encoder = new TextEncoder(), decoder = new TextDecoder()
   const overlay = document.createElement('canvas')
+  const originalTouch = canvas.style.touchAction
+  const alive = () => { if (dead) throw new Error('Map destroyed') }
+  function finite(...values) {
+    if (!values.every(Number.isFinite)) throw new TypeError('Expected finite numbers')
+  }
+  const [lon,lat] = options.center ?? [120,30]
+  const initialZoom = options.zoom ?? 12
+  finite(lon,lat,initialZoom)
   function call(...args) {
+    alive()
     const data = encoder.encode(JSON.stringify(args))
     if (data.length > 8*1024*1024) throw new Error('8 MiB limit')
     const addr = m.input(data.length)
@@ -19,7 +28,11 @@ export async function createMap(canvas, bytes, options = {}) {
   if (!options.xyz && !blank) call('demo')
   const change = (...args) => { call(...args); schedule() }
   function pick(x,y) {
-    return call('pick', x*canvas.width/canvas.clientWidth-canvas.width/2, y*canvas.height/canvas.clientHeight-canvas.height/2)
+    alive()
+    finite(x,y)
+    const w=canvas.clientWidth, h=canvas.clientHeight
+    if (!w || !h || x<0 || y<0 || x>=w || y>=h) return null
+    return call('pick',(x-w/2)*Math.min(1,4096/w),(y-h/2)*Math.min(1,4096/h))
   }
   function schedule() { if (!dead && !raf) raf = requestAnimationFrame(render) }
   function render() {
@@ -43,9 +56,14 @@ export async function createMap(canvas, bytes, options = {}) {
         if (!img) {
           img = new Image()
           cache.set(url,img)
-          if (cache.size>768) cache.delete(cache.keys().next().value)
+          if (cache.size>768) {
+            const oldest=cache.keys().next().value
+            const old=cache.get(oldest)
+            old.onload=old.onerror=null
+            cache.delete(oldest)
+          }
           img.onload = schedule
-          img.onerror = () => options.onError?.(url)
+          img.onerror = () => { if (!dead) options.onError?.(url) }
           img.src = url
         }
         if (img.naturalWidth) ctx.drawImage(img,l,t,s+.5,s+.5)
@@ -60,20 +78,22 @@ export async function createMap(canvas, bytes, options = {}) {
     }
     options.onView?.(m.value(0),m.value(1),m.value(2))
   }
-  function reset() {m.reset(...(options.center ?? [120,30]), options.zoom ?? 12);schedule()}
+  function reset() {alive();m.reset(lon,lat,initialZoom);schedule()}
   function zoom(d,x=0,y=0) {
+    alive()
+    finite(d,x,y)
     const z=m.value(2)
     m.zoom(Math.max(1,Math.min(19,z+d))-z,x,y)
     schedule()
   }
   canvas.style.touchAction='none'
   canvas.addEventListener('pointerdown',e=>{
-    if(!e.isPrimary)return
+    if(!e.isPrimary || e.button!==0)return
     canvas.setPointerCapture(e.pointerId)
     drag=start=e
   },{signal})
   canvas.addEventListener('pointermove',e=>{
-    if(drag?.pointerId!==e.pointerId)return
+    if(drag?.pointerId!==e.pointerId || !canvas.clientWidth || !canvas.clientHeight)return
     if (start && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<4) return
     start=null
     m.pan((e.clientX-drag.clientX)*canvas.width/canvas.clientWidth,(e.clientY-drag.clientY)*canvas.height/canvas.clientHeight)
@@ -81,13 +101,17 @@ export async function createMap(canvas, bytes, options = {}) {
     schedule()
   },{signal})
   canvas.addEventListener('pointerup',e=>{
-    if (start?.pointerId===e.pointerId) options.onPick?.(pick(e.offsetX,e.offsetY))
+    const click = start?.pointerId===e.pointerId && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<4
+    if (drag?.pointerId===e.pointerId) drag=start=null
+    if (click) options.onPick?.(pick(e.offsetX,e.offsetY))
+  },{signal})
+  for(const type of ['pointercancel','lostpointercapture']) canvas.addEventListener(type,e=>{
     if (drag?.pointerId===e.pointerId) drag=start=null
   },{signal})
-  canvas.addEventListener('lostpointercapture',()=>drag=start=null,{signal})
   canvas.addEventListener('wheel',e=>{
     e.preventDefault()
-    zoom(-Math.sign(e.deltaY)*.25,e.offsetX-canvas.width/2,e.offsetY-canvas.height/2)
+    const w=canvas.clientWidth,h=canvas.clientHeight
+    if (w && h) zoom(-Math.sign(e.deltaY)*.25,(e.offsetX-w/2)*Math.min(1,4096/w),(e.offsetY-h/2)*Math.min(1,4096/h))
   },{passive:false,signal})
   canvas.addEventListener('keydown',e=>{
     const delta={ArrowUp:[0,40],ArrowDown:[0,-40],ArrowLeft:[40,0],ArrowRight:[-40,0]}[e.key]
@@ -106,9 +130,20 @@ export async function createMap(canvas, bytes, options = {}) {
     moveLayer:(name,i)=>change('move',name,i),
     removeLayer:name=>change('remove',name),
     fitLayer:name=>change('fit',name,Math.min(canvas.clientWidth,4096),Math.min(canvas.clientHeight,4096)),
-    setBlank(value){blank=value;schedule()},
+    setBlank(value){alive();blank=value;schedule()},
     setRoute(v){for (const l of call('list')) if(['route','stops'].includes(l.name))change('visible',l.name,v)},
     destroy(){
-    dead=true;events.abort();observer.disconnect();cancelAnimationFrame(raf);cache.clear()
-  }}
+      if (dead) return
+      dead=true
+      events.abort()
+      observer.disconnect()
+      cancelAnimationFrame(raf)
+      if (drag && canvas.hasPointerCapture(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId)
+      drag=start=null
+      canvas.style.touchAction=originalTouch
+      for(const img of cache.values()) img.onload=img.onerror=null
+      cache.clear()
+      overlay.width=overlay.height=0
+    }
+  }
 }

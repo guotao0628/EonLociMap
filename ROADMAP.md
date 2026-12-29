@@ -1,18 +1,15 @@
-# EonLociMap 路线图 · Roadmap
+# EonLociMap · 开发路线
 
-## v0.1.0 · 开发预览 / Preview
+## 当前预览 · v0.1.0-alpha.1
 
-- [x] Web Mercator, drag, cursor zoom, XYZ coverage and Web SDK
-- [x] Shared synthetic map on Windows and WebAssembly
+- Windows x64 和 WebAssembly 共用 Rust 视图及 CPU 绘制代码。
+- 在离线合成街区拖动、缩放、切换图层并点选站点。用同一份 [GeoJSON](fixtures/river.geojson) 比较两个平台的结果。
+- 载入本地点线面、多部件及带洞面，支持图层样式、排序、拾取和跨日期线定位。浏览器端可接入 XYZ。
 
-## v0.2.0 · GeoJSON
+## 探索方向
 
-- [x] GeoJSON 点线面图层、样式与拾取。用同一组数据比对两端结果。
-## Planned · 计划，尚未发布
+后续将重点评估大图层拾取、瓦片缓存、浏览器生命周期和外部数据互操作。GPU 渲染、多投影、编辑工具、矢量瓦片及时间轴仍在规划中。
 
-1. **v0.3** 实验性 wgpu 后端。与 CPU 基线对比帧时间、显存及首次加载，不预设性能结论。
-2. **v0.4–0.6** 多投影、WMS/WMTS、绘制编辑、MVT、标注和中文避让。
-3. **v0.7–0.9** 时间轴、GeoArrow、EonLociDB 适配与结构化地图操作。
-4. **v1.0** 稳定 API、无障碍交互、跨平台回归测试和迁移指南。
+The preview targets small local datasets. Large-layer performance, tile caching and interoperability are areas for further testing. GPU rendering, additional projections, editing, vector tiles and time controls are planned.
 
-后续评估科学图层、三维地形及其他平台。方向与版本取决于验证结果和社区需求。
+[使用示例](README.md) · [Web SDK](web/README.md) · [更新记录](CHANGELOG.md)

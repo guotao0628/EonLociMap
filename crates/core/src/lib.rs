@@ -12,6 +12,9 @@ impl Default for View {
 }
 impl View {
     pub fn new(lon: f64, lat: f64, z: f64) -> Self {
+        let lon = if lon.is_finite() { lon } else { 0. };
+        let lat = if lat.is_finite() { lat } else { 0. };
+        let z = if z.is_finite() { z } else { 1. };
         let x = (lon / 360. + 0.5).rem_euclid(1.);
         let y = 0.5
             - lat
@@ -45,11 +48,17 @@ impl View {
         (self.x * self.world(), self.y * self.world())
     }
     pub fn pan(&mut self, dx: f64, dy: f64) {
+        if !dx.is_finite() || !dy.is_finite() {
+            return;
+        }
         self.x = (self.x - dx / self.world()).rem_euclid(1.);
         self.y = (self.y - dy / self.world()).clamp(0., 1.);
     }
     /// Anchor is relative to the viewport center in screen pixels.
     pub fn zoom_at(&mut self, d: f64, x: f64, y: f64) {
+        if !d.is_finite() || !x.is_finite() || !y.is_finite() {
+            return;
+        }
         let old = self.world();
         self.z = (self.z + d).clamp(1., 19.);
         let k = 1. - self.world() / old;
@@ -78,6 +87,15 @@ mod tests {
         v.zoom_at(1.5, x, y);
         let (a, b) = v.project(120.01, 30.02);
         assert!((a - x).abs() + (b - y).abs() < 1e-7)
+    }
+    #[test]
+    fn invalid_gesture_does_not_poison_view() {
+        let mut v = View::default();
+        let before = v.pixel();
+        v.pan(f64::NAN, 1.);
+        v.zoom_at(1., f64::INFINITY, 0.);
+        assert_eq!(before, v.pixel());
+        assert!(View::new(f64::NAN, 0., f64::NAN).world().is_finite());
     }
     #[test]
     fn limits() {

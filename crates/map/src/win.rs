@@ -69,7 +69,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 })
             }
             WM_CAPTURECHANGED | WM_LBUTTONUP => {
-                APP.with_borrow_mut(|a| a.drag = None);
+                APP.with_borrow_mut(|a| {
+                    a.drag = None;
+                    if msg == WM_CAPTURECHANGED {
+                        a.start = None;
+                    }
+                });
                 if msg == WM_LBUTTONUP {
                     let click = APP.with_borrow_mut(|a| {
                         a.start
@@ -107,6 +112,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             WM_MOUSEMOVE => {
                 if !APP.with_borrow_mut(|a| {
                     if let Some((u, v)) = a.drag {
+                        if let Some((sx, sy)) = a.start {
+                            if (x - sx).hypot(y - sy) < 4. {
+                                return false;
+                            }
+                            a.start = None;
+                        }
                         a.view.pan(x - u, y - v);
                         a.drag = Some((x, y));
                         true
@@ -127,8 +138,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     let d = ((wp >> 16) as i16 as f64 / 480.).clamp(-1., 1.);
                     a.view.zoom_at(
                         (a.view.zoom() + d).clamp(1., 19.) - a.view.zoom(),
-                        (pt.x - w / 2) as f64,
-                        (pt.y - h / 2) as f64,
+                        pt.x as f64 - w as f64 / 2.,
+                        pt.y as f64 - h as f64 / 2.,
                     )
                 })
             }
@@ -154,7 +165,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         0
     }
 }
-pub fn run(scene: Scene) {
+fn create_window(scene: Scene, visibility: WINDOW_STYLE) -> HWND {
     APP.with_borrow_mut(|a| {
         a.view = scene.home;
         a.scene = Some(scene)
@@ -177,7 +188,7 @@ pub fn run(scene: Scene) {
             w!(
                 "EonLociMap  /  Click to inspect · 1–3 layers   ·   Drag to pan   ·   Wheel to zoom   ·   Space to reset"
             ),
-            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            WS_OVERLAPPEDWINDOW | visibility,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             1040,
@@ -188,10 +199,62 @@ pub fn run(scene: Scene) {
             null_mut(),
         );
         assert!(!h.is_null());
+        h
+    }
+}
+pub fn run(scene: Scene) {
+    let _window = create_window(scene, WS_VISIBLE);
+    // SAFETY: dispatch messages only on the owning thread until WM_QUIT.
+    unsafe {
         let mut m = zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
             TranslateMessage(&m);
             DispatchMessageW(&m);
         }
+    }
+}
+
+#[test]
+fn native_window_input() {
+    let scene = Scene {
+        layers: demo(),
+        home: View::default(),
+        local: false,
+    };
+    let h = create_window(scene, 0);
+    let coords = |x: i32, y: i32| ((y as u16 as isize) << 16) | x as u16 as isize;
+    // SAFETY: the hidden window is owned by this thread and only receives
+    // synchronous messages. GetWindowTextW writes to a live stack buffer.
+    unsafe {
+        let mut rect: RECT = zeroed();
+        assert_ne!(GetClientRect(h, &mut rect), 0);
+        let (x, y) = (rect.right / 2 - 35, rect.bottom / 2 + 66);
+        let pt = coords(x, y);
+        let click = || {
+            SendMessageW(h, WM_LBUTTONDOWN, 1, pt);
+            SendMessageW(h, WM_LBUTTONUP, 0, pt);
+            let mut title = [0u16; 256];
+            let n = GetWindowTextW(h, title.as_mut_ptr(), 256);
+            String::from_utf16_lossy(&title[..n as usize])
+        };
+        assert!(click().contains("观景桥"));
+        SendMessageW(h, WM_KEYDOWN, 51, 0);
+        assert!(click().contains("LineString"));
+        SendMessageW(h, WM_KEYDOWN, 51, 0);
+        let initial = APP.with_borrow(|a| a.view.pixel());
+        SendMessageW(h, WM_LBUTTONDOWN, 1, pt);
+        SendMessageW(h, WM_MOUSEMOVE, 1, coords(x + 2, y));
+        assert_eq!(initial, APP.with_borrow(|a| a.view.pixel()));
+        SendMessageW(h, WM_MOUSEMOVE, 1, coords(x + 40, y));
+        SendMessageW(h, WM_LBUTTONUP, 0, coords(x + 40, y));
+        assert_ne!(initial, APP.with_borrow(|a| a.view.pixel()));
+        let mut point = POINT { x, y };
+        assert_ne!(ClientToScreen(h, &mut point), 0);
+        SendMessageW(h, WM_MOUSEWHEEL, 120 << 16, coords(point.x, point.y));
+        assert!(APP.with_borrow(|a| a.view.zoom()) > 12.);
+        SendMessageW(h, WM_KEYDOWN, 32, 0);
+        assert_eq!(initial, APP.with_borrow(|a| a.view.pixel()));
+        assert!(click().contains("观景桥"));
+        assert_ne!(DestroyWindow(h), 0);
     }
 }
