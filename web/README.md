@@ -39,6 +39,6 @@ console.log(viewer.listLayers())
 
 Pass a parsed object or a JSON string. The default scene includes park, route and stops. Pass blank: true for a plain background. With an XYZ source, vectors are composited over tiles. Layer order is bottom to top. pick(x,y) uses canvas-relative CSS pixels and returns the topmost hit or null. removeLayer(name) removes a layer. See [types](map.d.ts).
 
-输入为 WGS84 经度、纬度，支持 Point、LineString、Polygon（含内环）、Feature 和 FeatureCollection。多部件、空几何及跨日期变更线数据暂不支持。样式接受 #RRGGBB 或 #RRGGBBAA，线宽和半径范围 0.5–64 像素。每次 Web 命令序列化后限 8 MiB。适合小型数据，拾取按显示顺序逆向遍历。
+输入为 WGS84 经度、纬度，支持 Point、LineString、Polygon（含内环）、Feature 和 FeatureCollection。支持 MultiPoint、MultiLineString、MultiPolygon 和跨 180° 经线的图层定位。大于 2^53−1 的整数 ID 请用字符串。暂不支持 GeometryCollection 和空几何。样式接受 #RRGGBB 或 #RRGGBBAA，线宽和半径范围 0.5–64 像素。每次 Web 命令序列化后限 8 MiB。适合小型数据，拾取按显示顺序逆向遍历。
 
 Run `node web/smoke.mjs` after the WASM build for a cross-runtime check.

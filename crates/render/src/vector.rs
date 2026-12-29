@@ -5,7 +5,7 @@ type Pos = (f64, f64);
 type Result<T> = std::result::Result<T, String>;
 struct Feature {
     kind: String,
-    parts: Vec<Vec<Pos>>,
+    parts: Vec<Part>,
     props: V,
     id: V,
 }
@@ -38,7 +38,55 @@ impl Feature {
         };
         let kind = g["type"].as_str().ok_or("missing geometry type")?;
         let c = &g["coordinates"];
-        let parts = match kind {
+        let single = kind.strip_prefix("Multi").unwrap_or(kind);
+        let parts = if single != kind {
+            let items = array(c)?;
+            if items.is_empty() {
+                return Err("empty multi geometry".into());
+            }
+            items
+                .iter()
+                .map(|item| Part::new(single, item))
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            vec![Part::new(kind, c)?]
+        };
+        if !(f["id"].is_null()
+            || f["id"].is_string()
+            || f["id"]
+                .as_f64()
+                .is_some_and(|n| n.abs() <= 9007199254740991.))
+        {
+            return Err("use a string for large IDs; expected string or safe number".into());
+        }
+        if !f["properties"].is_null() && !f["properties"].is_object() {
+            return Err("invalid properties".into());
+        }
+        Ok(Self {
+            kind: kind.into(),
+            parts,
+            props: f["properties"].clone(),
+            id: f["id"].clone(),
+        })
+    }
+    fn paint(&self, p: &mut Pixmap, v: View, origin: Pos, s: &Style) {
+        for part in &self.parts {
+            part.draw(p, v, origin, s)
+        }
+    }
+}
+// Coordinates in zoom-1 pixels, unwrapped along each path. Keep holes
+// in the same copy of the world as the exterior ring.
+struct Part {
+    rings: Vec<Vec<Pos>>,
+    lo: Pos,
+    hi: Pos,
+    point: bool,
+    poly: bool,
+}
+impl Part {
+    fn new(kind: &str, c: &V) -> Result<Self> {
+        let mut rings = match kind {
             "Point" => vec![vec![pos(c)?]],
             "LineString" => vec![line(c)?],
             "Polygon" => {
@@ -52,29 +100,58 @@ impl Feature {
             }
             _ => return Err(format!("unsupported geometry: {kind}")),
         };
-        if !f["properties"].is_null() && !f["properties"].is_object() {
-            return Err("invalid properties".into());
+        let mut lo = (f64::INFINITY, f64::INFINITY);
+        let mut hi = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let anchor = View::new(rings[0][0].0, rings[0][0].1, 1.).pixel().0;
+        for ring in &mut rings {
+            let mut last = anchor;
+            for pos in ring {
+                let (x, y) = View::new(pos.0, pos.1, 1.).pixel();
+                let x = x + 512. * ((last - x) / 512.).round();
+                last = x;
+                lo = (lo.0.min(x), lo.1.min(y));
+                hi = (hi.0.max(x), hi.1.max(y));
+                *pos = (x, y);
+            }
+        }
+        if hi.0 - lo.0 > 512. {
+            return Err("path winds around the world".into());
         }
         Ok(Self {
-            kind: kind.into(),
-            parts,
-            props: f["properties"].clone(),
-            id: f["id"].clone(),
+            rings,
+            lo,
+            hi,
+            point: kind == "Point",
+            poly: kind == "Polygon",
         })
     }
-    fn paint(&self, p: &mut Pixmap, v: View, origin: Pos, s: &Style) {
-        let project = |&(x, y): &Pos| {
-            let (a, b) = v.project(x, y);
-            ((origin.0 + a) as f32, (origin.1 + b) as f32)
-        };
-        let point = self.kind == "Point";
-        let poly = self.kind == "Polygon";
+    fn draw(&self, p: &mut Pixmap, v: View, origin: Pos, s: &Style) {
+        let world = v.world();
+        let scale = world / 512.;
+        let (cx, cy) = v.pixel();
+        let top = origin.1 - cy;
+        let left = origin.0 - cx;
+        let pad = f64::from(s.width * 0.5 + if self.point { s.radius } else { 0. }) + 1.;
+        if top + self.hi.1 * scale < -pad || top + self.lo.1 * scale > p.height() as f64 + pad {
+            return;
+        }
+        let first = ((-pad - left - self.hi.0 * scale) / world).ceil() as i64;
+        let last = ((p.width() as f64 + pad - left - self.lo.0 * scale) / world).floor() as i64;
+        for k in first..=last {
+            self.draw_copy(p, (left + k as f64 * world, top), scale, s)
+        }
+    }
+    fn draw_copy(&self, p: &mut Pixmap, origin: Pos, scale: f64, s: &Style) {
+        let project =
+            |&(x, y): &Pos| ((origin.0 + x * scale) as f32, (origin.1 + y * scale) as f32);
+        let point = self.point;
+        let poly = self.poly;
         let path = if point {
-            let (x, y) = project(&self.parts[0][0]);
+            let (x, y) = project(&self.rings[0][0]);
             PathBuilder::from_circle(x, y, s.radius)
         } else {
             let mut b = PathBuilder::new();
-            for ring in &self.parts {
+            for ring in &self.rings {
                 let (x, y) = project(&ring[0]);
                 b.move_to(x, y);
                 for pt in &ring[1..] {
@@ -257,16 +334,36 @@ impl Layers {
     }
     pub fn fit(&self, name: &str, w: u32, h: u32) -> Result<View> {
         let layer = &self.0[self.index(name)?];
-        let mut lo = (f64::INFINITY, f64::INFINITY);
-        let mut hi = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-        for &(x, y) in layer.features.iter().flat_map(|f| f.parts.iter().flatten()) {
-            let (a, b) = View::new(x, y, 1.).pixel();
-            lo = (lo.0.min(a), lo.1.min(b));
-            hi = (hi.0.max(a), hi.1.max(b))
+        if w == 0 || h == 0 {
+            return Err("empty viewport".into());
         }
-        if !lo.0.is_finite() {
+        let mut spans = Vec::new();
+        let mut lo = (0., f64::INFINITY);
+        let mut hi = (0., f64::NEG_INFINITY);
+        for part in layer.features.iter().flat_map(|f| &f.parts) {
+            lo.1 = lo.1.min(part.lo.1);
+            hi.1 = hi.1.max(part.hi.1);
+            let x = part.lo.0.rem_euclid(512.);
+            spans.push((x, x + (part.hi.0 - part.lo.0)));
+        }
+        if spans.is_empty() {
             return Err("empty layer".into());
         }
+        // Remove the widest uncovered gap on a circular axis, respecting full segments.
+        spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut end = spans
+            .iter()
+            .map(|r| r.1 - 512.)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let mut gap = 0.;
+        for (start, stop) in spans {
+            if start - end > gap {
+                gap = start - end;
+                lo.0 = start
+            }
+            end = end.max(stop);
+        }
+        hi.0 = lo.0 + 512. - gap;
         let z = 1.
             + ((w.saturating_sub(64).max(1) as f64 / (hi.0 - lo.0))
                 .min(h.saturating_sub(64).max(1) as f64 / (hi.1 - lo.1)))
@@ -286,6 +383,9 @@ impl Layers {
     }
     /// Topmost painted feature within three pixels of a center-relative position.
     pub fn pick(&self, v: View, x: f64, y: f64) -> V {
+        if !x.is_finite() || !y.is_finite() {
+            return V::Null;
+        }
         let mut mask = Pixmap::new(7, 7).unwrap();
         for l in self.0.iter().rev().filter(|l| l.visible) {
             for (i, f) in l.features.iter().enumerate().rev() {
@@ -372,5 +472,62 @@ mod tests {
         l.style("p", &json!({"radius":25,"fill":"#ff0000"}))
             .unwrap();
         assert_eq!(l.pick(v, 20., 0.)["layer"], "p");
+    }
+    #[test]
+    fn dateline() {
+        let mut l = Layers::default();
+        l.add(
+            "cross",
+            &json!({"type":"LineString","coordinates":[[179,0],[-179,0]]}),
+            &V::Null,
+        )
+        .unwrap();
+        let v = l.fit("cross", 800, 600).unwrap();
+        assert!((v.center().0.abs() - 180.).abs() < 1e-8);
+        assert!(v.zoom() > 8.);
+        assert_eq!(l.pick(v, 0., 0.)["layer"], "cross");
+        assert!(l.pick(View::new(0., 0., 2.), 0., 0.).is_null());
+        assert!(l.fit("cross", 0, 10).is_err());
+    }
+    #[test]
+    fn multipart_identity_and_holes() {
+        let mut l = Layers::default();
+        let v = View::new(0., 0., 7.);
+        for (kind, coords) in [
+            ("MultiPoint", json!([[10, 1], [0, 0]])),
+            (
+                "MultiLineString",
+                json!([[[5, 1], [6, 1]], [[-1, 0], [1, 0]]]),
+            ),
+            (
+                "MultiPolygon",
+                json!([
+                    [
+                        [[3, 3], [5, 3], [5, 5], [3, 5], [3, 3]],
+                        [[3.5, 3.5], [4.5, 3.5], [4.5, 4.5], [3.5, 4.5], [3.5, 3.5]]
+                    ],
+                    [[[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]]]
+                ]),
+            ),
+        ] {
+            l.add("multi",&json!({"type":"Feature","id":"9007199254740993","geometry":{"type":kind,"coordinates":coords}}),&V::Null).unwrap();
+            let hit = l.pick(v, 0., 0.);
+            assert_eq!(hit["type"], kind);
+            assert_eq!(hit["id"], "9007199254740993");
+            let (x, y) = v.project(4., 4.);
+            assert!(l.pick(v, x, y).is_null());
+            assert_eq!(l.list()[0]["count"], 1);
+            l.remove("multi").unwrap();
+        }
+    }
+    #[test]
+    fn invalid_collection_is_atomic() {
+        let mut l = demo();
+        let before = l.list();
+        for id in [json!(true), json!({}), json!(9007199254740992u64)] {
+            let f = json!({"type":"Feature","geometry":{"type":"Point","coordinates":[120,30]},"id":id});
+            assert!(l.add("bad",&json!({"type":"FeatureCollection","features":[{"type":"Feature","geometry":f["geometry"]},f]}),&V::Null).is_err());
+        }
+        assert_eq!(l.list(), before);
     }
 }

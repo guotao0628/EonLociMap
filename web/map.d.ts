@@ -1,5 +1,5 @@
 export type Style = {stroke?:string;fill?:string;width?:number;radius?:number}
-export interface Hit { layer:string; index:number; id:string|number|null; type:'Point'|'LineString'|'Polygon'; properties:Record<string,unknown>|null }
+export interface Hit { layer:string; index:number; id:string|number|null; type:'Point'|'LineString'|'Polygon'|'MultiPoint'|'MultiLineString'|'MultiPolygon'; properties:Record<string,unknown>|null }
 export interface Options {
   blank?: boolean
   onPick?: (feature:Hit|null)=>void

@@ -5,7 +5,7 @@
 - Load WGS84 Point, LineString and Polygon geometries, including polygon holes, Features and FeatureCollections.
 - Add layer styles, visibility, ordering, removal, fit and topmost picking in Rust and the Web SDK.
 - Open local files on Windows and in the browser. The shared [river dataset](fixtures/river.geojson) contains seven synthetic features.
-- CPU preview for small local layers. Multi-geometries, GeometryCollection, null geometries, antimeridian splitting and GPU acceleration remain unsupported.
+- CPU preview for small local layers. Supports MultiPoint, MultiLineString, MultiPolygon and fitting across the antimeridian. Use strings for IDs outside the safe integer range. GeometryCollection, null geometries and GPU acceleration remain unsupported.
 
 ## v0.1.0
 
