@@ -15,6 +15,7 @@ async function main(){
       page.on('pageerror',e=>errors.push(e.message))
       await page.route('**/*',r=>{
         const path=new URL(r.request().url()).pathname
+        if(path==='/lifecycle.js')return r.fulfill({body:readFileSync('target/host/lifecycle.js'),contentType:'text/javascript'})
         if(path==='/map.js')return r.fulfill({body:js,contentType:'text/javascript'})
         if(path==='/map.wasm')return r.fulfill({body:wasm,contentType:'application/wasm'})
         return r.fulfill({body:'<body style="margin:0"><canvas tabindex="0" style="width:960px;height:600px;touch-action:pan-y"></canvas></body>',contentType:'text/html'})
@@ -140,6 +141,24 @@ async function main(){
       await page.mouse.up()
       assert.deepEqual(await page.evaluate(()=>window.hits),['A'])
       await page.evaluate(()=>window.viewer.destroy())
+      const lifecycle=await page.evaluate(async()=> (await import('/lifecycle.js')).verifyHost())
+      await page.evaluate(async()=> (await import('/lifecycle.js')).beginInput())
+      const x=(445+10)*.75, y=(366+10)*.75
+      await page.mouse.click(x,y)
+      await page.mouse.wheel(0,-100)
+      await page.waitForTimeout(200)
+      const inspect=mode=>page.evaluate(async m=>(await import('/lifecycle.js')).inspect(m),mode)
+      await inspect('wheel')
+      for(const mode of ['cancel','lost','blur','destroy']){
+        await page.mouse.move(x,y)
+        await page.mouse.down()
+        await page.mouse.move(x+1,y)
+        await page.evaluate(async m=>(await import('/lifecycle.js')).cancel(m),mode)
+        await page.mouse.move(x+78,y)
+        await page.mouse.up()
+        await inspect(mode)
+      }
+      console.log('Host lifecycle OK',dpr,'DPR',JSON.stringify(lifecycle))
       assert.deepEqual(errors,[])
       console.log('Edge OK',browser.version(),'DPR',dpr)
       await page.close()

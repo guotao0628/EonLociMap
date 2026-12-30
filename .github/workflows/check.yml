@@ -17,3 +17,10 @@ jobs:
       - run: cargo +stable run --locked -p eonloci-map -- --smoke fixtures/river.geojson
       - run: node web/smoke.mjs
       - run: node web/parity.mjs
+      - name: Install pinned TypeScript and browser test tools
+        run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund typescript@7.0.2 playwright@1.62.1
+      - run: ./node_modules/.bin/tsc.cmd -p web
+      - run: ./node_modules/.bin/tsc.cmd -p web/tsconfig.host.json
+      - run: git diff --exit-code -- web/map.js web/map.d.ts
+      - name: Check browser lifecycle and rendering at DPR 1 and 2
+        run: node web/browser.cjs

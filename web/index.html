@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EonLociMap · Web SDK</title>
+<style>
+body{margin:4vw auto;padding:0 4vw;max-width:1200px;background:#f8faf6;color:#113c39;font:16px system-ui}
+canvas{width:100%;height:clamp(390px,60vh,660px);display:block;border-radius:12px;background:#e2ece7}
+nav{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0}
+button{border:1px solid #a7bfb4;color:inherit;background:white;padding:.7em 1em;border-radius:9px;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+button:first-child{background:#105f58;color:white}
+output{display:block;margin:1em 0}
+</style>
+<h1>EonLociMap <small>v0.1.0-alpha.5</small></h1>
+<canvas tabindex="0" aria-label="合成数据地图 / Synthetic map"></canvas>
+<nav>
+<button id="mount" disabled>挂载 / Mount</button>
+<button id="tiles" disabled>编号瓦片 / XYZ tiles</button>
+<button id="district" disabled>街区 / District</button>
+<button id="reset" disabled>复位 / Reset</button>
+</nav>
+<output aria-live="polite">请在本目录启动本地静态服务器，然后通过 HTTP 打开此页。 / Serve this directory over HTTP.</output>
+<script type="module" src="./example.js"></script>
+</html>

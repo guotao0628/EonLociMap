@@ -54,6 +54,37 @@ Run `node web/smoke.mjs` after the WASM build for a cross-runtime check.
 
 Load dateline.geojson to inspect all six supported geometry types. Use string IDs for large integers. Lines must retain at least two distinct projected positions. Rings must close in all dimensions. Simple rings and strictly interior, disjoint holes are required. Each MultiPolygon component is checked separately. An invalid batch leaves existing layers intact. Correct rejected input or restore the matching alpha.2 JS and WASM pair.
 
+## TypeScript 与宿主生命周期 · v0.1.0-alpha.5
+
+解压 Web SDK 后，在目录内启动本地 HTTP 服务并打开 index.html。点击“卸载”，再点“挂载”恢复同一场景。示例附带 example.ts 和编译后的 example.js。运行时使用 map.js 和配套 WASM，类型由 map.d.ts 提供。
+
+```ts
+import {createMap, type MapView} from './map.js'
+
+export function attach(canvas: HTMLCanvasElement, bytes: Uint8Array) {
+  const owner = new AbortController()
+  let map: MapView | undefined
+  const ready = createMap(canvas, bytes, {signal: owner.signal}).then(view => {
+    if (!owner.signal.aborted) map = view
+  }).catch(error => {
+    if (!owner.signal.aborted) throw error
+  })
+  return {
+    ready,
+    resize() { map?.resize() },
+    dispose() { owner.abort() }
+  }
+}
+```
+
+- 为每次挂载创建独立控制器，向宿主注册 dispose 后再等待 ready。已取消的 signal 会使 createMap 拒绝并返回取消原因。初始化期间取消会立即释放画布，已开始的 WASM 编译可能在后台完成，结果会被忽略。不得同时在同一画布上挂载多个实例。
+- 组件退出时调用控制器的 abort() 或实例的 destroy()。销毁可重复调用。其余方法对已销毁实例抛出错误。销毁会取消订阅、捕获、动画帧、瓦片请求与重试，断开实例引用，恢复挂载时的画布尺寸属性和未被宿主改动的 touch-action。画布位图会清空。移除 DOM 元素不会自动销毁实例。
+- 布局由 ResizeObserver 监听。resize() 可通知 SDK 在下一帧重新读取尺寸，多次调用合并。零宽高时暂停绘制与瓦片请求，pick 返回 null，fitLayer 需要非零尺寸。显示后自动恢复。失去指针捕获、取消手势或失去焦点时终止拖动，不触发点选。
+- pick(x,y) 从画布内容区左上角计量，zoom(delta,x,y) 从视口中心计量，向右和向下为正。DPR 1 和 2 都使用 CSS 像素，内部画布每轴最多 4096 像素。该策略保持与原预览相同的绘制分辨率。仅支持轴对齐的布局与正向缩放。
+- 从源码构建时使用 TypeScript 7.0.2。运行 `tsc -p web` 生成 SDK 与声明，`tsc -p web/tsconfig.host.json` 在 target/host 生成示例与浏览器测试。回退到 alpha.4 时移除 signal、resize 及 MapView 类型引用，手动调用 destroy()，成对恢复 JS 和 WASM。
+
+Use one AbortController per host mount. Register cleanup immediately, before awaiting initialization. Abort cancels a pending mount or disposes a live map. A canvas can have one pending or active owner. Detaching a DOM node alone does not dispose the map. Call resize() after layout changes if you need an explicit refresh. The SDK also observes the content size. Coordinates use CSS pixels at both device scales. Pick from the top left and specify zoom anchors relative to the center. On teardown, destroy() is safe to repeat. Other methods reject use after disposal.
+
 ## XYZ · v0.1.0-alpha.4
 
 ```js

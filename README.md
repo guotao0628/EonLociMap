@@ -10,13 +10,19 @@ The current preview supports 2D on Windows and the web. 3D views and native mobi
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-**[v0.1.0-alpha.4 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.4)**
+**[v0.1.0-alpha.5 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.5)**
 
 Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
 
 当前源码支持本地 GeoJSON 点、线、面图层、样式与属性拾取。[更新日志](CHANGELOG.md) · 拖动滨河街区、以光标为中心缩放，查看五个模拟站点。示例为合成数据，不表示真实地点。默认不访问地图服务。
 
 The preview shares Web Mercator camera math and a CPU renderer across a Windows window and a browser canvas. The web adapter also accepts XYZ tiles. The offline scene is finite. Reset the view if you pan outside it. Click a feature to inspect its attributes. No GPU backend or published npm package yet.
+
+## Web SDK · TypeScript
+
+本轮完善组件挂载、取消与销毁。可在初始化前传入 `AbortSignal`，在组件卸载时调用 `abort()`。布局变化由 SDK 自动监听，宿主也可调用 `resize()`。详见[示例源码](web/example.ts)和[接入指南](web/README.md)。
+
+The Web SDK ships as compiled JavaScript with TypeScript declarations. The host may cancel a pending mount or dispose a live map with one AbortSignal. Use one owner per canvas.
 
 ## Windows
 
@@ -61,7 +67,7 @@ node web/smoke.mjs
 node web/parity.mjs
 ```
 
-另用 `tsc --noEmit --strict web/map.d.ts` 核对类型。在已安装 Playwright 和 Edge 的测试环境中运行 `node web/browser.cjs` 做本地浏览器回归。
+Web SDK 使用 TypeScript 7.0.2。运行 `tsc -p web` 编译 SDK 与声明，再运行 `tsc -p web/tsconfig.host.json` 编译示例和生命周期测试。安装 Playwright 并准备 Edge 后，运行 `node web/browser.cjs` 复测两种像素比。
 
 将编译出的 `target/wasm32-unknown-unknown/release/eonloci_wasm.wasm` 和 [web/map.js](web/map.js) 放到同一静态站点。参见 [官网源码](https://github.com/guotao0628/EonLociMap-website)。
 
