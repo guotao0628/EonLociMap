@@ -6,6 +6,26 @@ const SCENE: &str = include_str!("../../../fixtures/dateline.geojson");
 const INVALID: &str = include_str!("../../../fixtures/invalid-geometries.json");
 const PROBES: &str = include_str!("../../../fixtures/probes.json");
 
+#[test]
+fn bundled_samples_have_only_display_labels_in_properties() {
+    let district = include_str!("../../../fixtures/river.geojson");
+    for (text, fields) in [(district, &["name", "en"][..]), (SCENE, &["name"][..])] {
+        let sample: Value = serde_json::from_str(text).unwrap();
+        let features = sample["features"].as_array().unwrap();
+        assert!(!features.is_empty());
+        for (index, feature) in features.iter().enumerate() {
+            let labels = feature["properties"].as_object().unwrap();
+            assert_eq!(labels.len(), fields.len(), "feature {index}");
+            for &field in fields {
+                assert!(
+                    labels[field].as_str().is_some_and(|s| !s.trim().is_empty()),
+                    "missing {field} on feature {index}"
+                );
+            }
+        }
+    }
+}
+
 fn scene() -> (Layers, View) {
     let mut layers = Layers::default();
     layers.load("data", SCENE, &Value::Null).unwrap();

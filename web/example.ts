@@ -32,17 +32,24 @@ async function mount(){
       signal:current.signal,
       ...(tiles?{xyz:'./tiles/{z}/{x}/{y}.png',center:[0,0] as [number,number],zoom:1}:{}),
       onPick(hit){
-        if(!tiles)info.textContent=hit?JSON.stringify(hit):'未选中要素 / No feature'
+        if(tiles)return
+        if(!hit){
+          info.textContent='未选中要素 / No feature'
+          return
+        }
+        const {name,en}=hit.properties??{}
+        const labels=[name,en].filter(v=>typeof v==='string'&&v.trim().length>0)
+        info.textContent=[labels.join(' / '),hit.type].filter(Boolean).join(' · ')
       }
     })
     if(current.signal.aborted)return
     map=instance
     info.textContent=tiles?'离线编号瓦片只有第 1 级。 / Zoom 1 only.':'拖动、滚轮缩放或点击站点 / Drag, scroll or inspect a stop'
     controls()
-  }catch(error){
+  }catch{
     if(current.signal.aborted)return
     unmount()
-    info.textContent=String(error)
+    info.textContent='地图加载失败，请检查示例文件。 / Unable to load the map. Check the example files.'
   }
 }
 toggle.onclick=()=>owner?unmount():void mount()

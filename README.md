@@ -2,11 +2,11 @@
 
 # EonLociMap
 
-**开源二三维一体化前端底层库 · An open-source mapping library for 2D and 3D applications**
+**开源地图开发库 · Windows x64 与 Web 二维预览**
 
-面向桌面、Web 和移动应用。当前 Windows 与 Web 提供二维预览，三维视图和原生移动 SDK 处于规划阶段。
+当前预览提供二维地图绘制、GeoJSON 图层、要素拾取和 XYZ 瓦片。项目的长期目标是统一二维与三维地图开发接口。三维视图和原生移动 SDK 仍在[规划中](ROADMAP.md)。
 
-The current preview supports 2D on Windows and the web. 3D views and native mobile SDKs are planned.
+EonLociMap is an open-source mapping library. The Windows x64 and Web previews support 2D rendering, GeoJSON layers, feature picking and XYZ tiles. A shared 2D and 3D interface and native mobile SDKs are planned.
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 

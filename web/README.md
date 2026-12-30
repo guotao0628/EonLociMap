@@ -8,7 +8,7 @@ Copy map.js, map.d.ts and the built eonloci_wasm.wasm into the same public direc
 import {createMap} from './map.js'
 const bytes = await (await fetch('./eonloci_wasm.wasm')).arrayBuffer()
 const map = await createMap(document.querySelector('canvas'), bytes, {
-  onView: (lon, lat, zoom) => console.log(lon, lat, zoom)
+  onView: (_lon, _lat, zoom) => console.log('Zoom', zoom)
 })
 // map.setRoute(false); map.zoom(1); map.reset(); map.destroy()
 </script>
@@ -18,13 +18,17 @@ const map = await createMap(document.querySelector('canvas'), bytes, {
 
 Use finite numeric inputs. Longitude precedes latitude. Use zoom 11–16 for the demo or 1–19 for XYZ. The canvas backing size is capped at 4096 pixels per axis. Call destroy on teardown. Each canvas owns its WASM instance. Frame and tile pointers are borrowed only until the next mutating call.
 
-## GeoJSON · v0.1.0-alpha.4
+## GeoJSON
 
-```js
-// In a module with canvas and bytes as in the example above:
+```ts
+import {createMap} from './map.js'
+
+// Run this example on a fresh canvas.
+const bytes = await (await fetch('./eonloci_wasm.wasm')).arrayBuffer()
+const canvas = document.querySelector('canvas')!
 const viewer = await createMap(canvas, bytes, {
   blank: true,
-  onPick: hit => console.log(hit?.layer, hit?.properties)
+  onPick: hit => console.log(hit?.type ?? 'No feature')
 })
 viewer.addGeoJSON('sites', {
   type: 'Feature', id: 'A', properties: {name: '监测点'},
@@ -34,7 +38,7 @@ viewer.fitLayer('sites')
 viewer.setStyle('sites', {fill:'#10846b'})
 viewer.setVisible('sites', true)
 viewer.moveLayer('sites', 0)
-console.log(viewer.listLayers())
+console.log('Layer count', viewer.listLayers().length)
 ```
 
 Pass a parsed object or a JSON string. The default scene includes park, route and stops. Pass blank: true for a plain background. With an XYZ source, vectors are composited over tiles. Layer order is bottom to top. pick(x,y) uses canvas-relative CSS pixels and returns the topmost hit or null. removeLayer(name) removes a layer. See [types](map.d.ts).
