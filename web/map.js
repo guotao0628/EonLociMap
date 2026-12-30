@@ -1,7 +1,7 @@
 /** One WebAssembly instance per canvas. No network access unless xyz is set. */
 export async function createMap(canvas, bytes, options = {}) {
   const {instance:{exports:m}} = await WebAssembly.instantiate(bytes)
-  const ctx = canvas.getContext('2d'), cache = new Map()
+  const ctx = canvas.getContext('2d')
   const events = new AbortController(), signal = events.signal
   let drag, start, raf, dead = false, blank = options.blank ?? false
   const encoder = new TextEncoder(), decoder = new TextDecoder()
@@ -30,7 +30,125 @@ export async function createMap(canvas, bytes, options = {}) {
     if (result.error) throw new Error(result.error)
     return result.value
   }
-  if (!options.xyz && !blank) call('demo')
+  const limits=options.tileOptions ?? {}
+  const timeout=limits.timeoutMs ?? 10000
+  if(!Number.isSafeInteger(timeout)||timeout<1||timeout>120000)throw new RangeError('Invalid tile timeout')
+  const config=[limits.maxEntries??512,limits.maxBytes??134217728,limits.concurrency??8,limits.retries??2]
+  if(!config.every(Number.isSafeInteger))throw new RangeError('Invalid tile limits')
+  call('tileInit',...config)
+  const validTemplate=value=>{
+    if(value==null||value==='')return null
+    if(typeof value!=='string'||!['{z}','{x}','{y}'].every(key=>value.includes(key)))throw new TypeError('Expected {z}/{x}/{y} template')
+    new URL(value,document.baseURI)
+    return value
+  }
+  let xyz=validTemplate(options.xyz), wake
+  const entries=new Map()
+  function release(id){
+    const job=entries.get(id)
+    if(!job)return
+    entries.delete(id)
+    clearTimeout(job.timer)
+    job.controller?.abort()
+    if(job.image instanceof Image){
+      job.image.onload=job.image.onerror=null
+      job.image.removeAttribute('src')
+    }else job.image?.close()
+  }
+  function disposeTiles(){
+    clearTimeout(wake)
+    for(const id of entries.keys())release(id)
+  }
+  function setXYZ(template){
+    alive()
+    const next=validTemplate(template)
+    disposeTiles()
+    call('tileReset')
+    xyz=next
+    if(xyz)blank=false
+    schedule()
+  }
+  function requestTile([id,z,x,y]){
+    const url=xyz.replaceAll('{z}',z).replaceAll('{x}',x).replaceAll('{y}',y)
+    const job={url}
+    entries.set(id,job)
+    const current=()=>!dead && entries.get(id)===job && !job.result && !job.settled
+    const finish=(bytes=0,retry=null)=>{
+      if(!current())return
+      clearTimeout(job.timer)
+      job.result=[id,bytes,retry]
+      schedule()
+    }
+    const loaded=(image,w,h)=>{
+      if(!current()){image.close?.();return}
+      job.image=image
+      finish(w*h*4)
+    }
+    job.timer=setTimeout(()=>{
+      finish(0,0)
+      job.controller?.abort()
+      if(job.image instanceof Image)job.image.removeAttribute('src')
+    },timeout)
+    const resolved=new URL(url,document.baseURI)
+    // Preserve image-only access for existing cross-origin providers without CORS.
+    if(resolved.origin!==location.origin||!['http:','https:'].includes(resolved.protocol)){
+      const image=job.image=new Image()
+      image.onload=()=>loaded(image,image.naturalWidth,image.naturalHeight)
+      image.onerror=()=>finish(0,0)
+      image.src=url
+      return
+    }
+    const controller=job.controller=new AbortController()
+    async function read(){
+      const response=await fetch(resolved,{signal:controller.signal})
+      if(!current())return
+      if(!response.ok){
+        const transient=[408,429,500,502,503,504].includes(response.status)
+        const value=response.headers.get('Retry-After')||'0'
+        const ms=/^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-Date.now()
+        finish(0,transient ? Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.ceil(ms)||0)) : null)
+        controller.abort()
+        return
+      }
+      const reader=response.body?.getReader()
+      if(!reader){finish();return}
+      const chunks=[]
+      let total=0
+      while(current()){
+        const {value,done}=await reader.read()
+        if(done)break
+        total+=value.byteLength
+        if(total>4194304){finish();controller.abort();return}
+        chunks.push(value)
+      }
+      if(!current())return
+      let image
+      try {image=await createImageBitmap(new Blob(chunks))}catch{finish();return}
+      loaded(image,image.width,image.height)
+    }
+    read().catch(()=>finish(0,0))
+  }
+  function drawTiles(w,h){
+    clearTimeout(wake)
+    const results=[]
+    for(const job of entries.values()){
+      if(job.result){results.push(job.result);job.result=null;job.settled=true}
+    }
+    const batch=call('tilePlan',w,h,Math.floor(performance.now()),results)
+    const failures=batch.failed.map(id=>entries.get(id)?.url)
+    for(const id of [...batch.cancel,...batch.drop])release(id)
+    for(const request of batch.start)requestTile(request)
+    if(batch.delay!==null)wake=setTimeout(schedule,Math.min(batch.delay,2147483647))
+    for(const [id,u,v,size,left,top,side] of batch.draw){
+      const image=entries.get(id).image
+      const width=image.naturalWidth??image.width, height=image.naturalHeight??image.height
+      const x=Math.round(left), y=Math.round(top)
+      ctx.drawImage(image,u*width,v*height,size*width,size*height,
+        x,y,Math.round(left+side)-x,Math.round(top+side)-y)
+    }
+    for(const url of failures)if(!dead && url)options.onError?.(url)
+  }
+  if (!xyz && !blank) call('demo')
   const change = (...args) => { call(...args); schedule() }
   function pick(x,y) {
     alive()
@@ -46,38 +164,20 @@ export async function createMap(canvas, bytes, options = {}) {
     const h = Math.min(4096,canvas.clientHeight)
     if (canvas.width!==w) canvas.width=w
     if (canvas.height!==h) canvas.height=h
-    if (!w || !h) return
+    if (xyz && (blank || !w || !h))drawTiles(0,0)
+    if (!w || !h || dead) return
     if (blank) {
       ctx.fillStyle='#f1f5f3'
       ctx.fillRect(0,0,w,h)
-    } else if (!options.xyz) {
+    } else if (!xyz) {
       const p = m.frame(w,h,false)
       ctx.putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4),w,h),0,0)
     } else {
       ctx.clearRect(0,0,w,h)
-      const p = m.xyz(w,h)
-      const list = new Float64Array(m.memory.buffer,p,m.value(3))
-      for (let i=0; i<list.length; i+=6) {
-        const [z,x,y,l,t,s] = list.subarray(i,i+6)
-        const url = options.xyz.replace('{z}',z).replace('{x}',x).replace('{y}',y)
-        let img = cache.get(url)
-        if (!img) {
-          img = new Image()
-          cache.set(url,img)
-          if (cache.size>768) {
-            const oldest=cache.keys().next().value
-            const old=cache.get(oldest)
-            old.onload=old.onerror=null
-            cache.delete(oldest)
-          }
-          img.onload = schedule
-          img.onerror = () => { if (!dead) options.onError?.(url) }
-          img.src = url
-        }
-        if (img.naturalWidth) ctx.drawImage(img,l,t,s+.5,s+.5)
-      }
+      drawTiles(w,h)
+      if(dead)return
     }
-    if (blank || options.xyz) {
+    if (blank || xyz) {
       if (overlay.width!==w) overlay.width=w
       if (overlay.height!==h) overlay.height=h
       const p=m.overlay(w,h)
@@ -130,7 +230,9 @@ export async function createMap(canvas, bytes, options = {}) {
   const observer=new ResizeObserver(schedule)
   observer.observe(canvas)
   reset()
-  return {reset,zoom,pick,
+  return {reset,zoom,pick,setXYZ,
+    refreshXYZ:()=>setXYZ(xyz),
+    tileStats:()=>call('tileStats'),
     addGeoJSON(name,data,style) {
       alive()
       if(typeof data==='string')data=JSON.parse(data.replace(/^\uFEFF/,''))
@@ -153,8 +255,7 @@ export async function createMap(canvas, bytes, options = {}) {
       if (drag && canvas.hasPointerCapture(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId)
       drag=start=null
       canvas.style.touchAction=originalTouch
-      for(const img of cache.values()) img.onload=img.onerror=null
-      cache.clear()
+      disposeTiles()
       overlay.width=overlay.height=0
     }
   }

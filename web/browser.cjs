@@ -143,6 +143,7 @@ async function main(){
       assert.deepEqual(errors,[])
       console.log('Edge OK',browser.version(),'DPR',dpr)
       await page.close()
+      await require('./xyz-browser.cjs')(browser,dpr,js,wasm)
     }
   } finally {await browser.close()}
 }

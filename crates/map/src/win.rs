@@ -32,13 +32,24 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let dc = BeginPaint(hwnd, &mut ps);
                 if w > 0 && h > 0 {
                     let mut p = APP.with_borrow_mut(|a| {
-                        a.scene.as_ref().unwrap().render(
+                        a.scene.as_mut().unwrap().render(
                             a.view,
                             w as u32,
                             h as u32,
                             a.surface.take(),
                         )
                     });
+                    let busy = APP.with_borrow(|a| {
+                        a.scene
+                            .as_ref()
+                            .and_then(|s| s.raster.as_ref())
+                            .is_some_and(Raster::busy)
+                    });
+                    if busy {
+                        SetTimer(hwnd, 1, 40, None);
+                    } else {
+                        KillTimer(hwnd, 1);
+                    }
                     for px in p.data_mut().as_chunks_mut::<4>().0.iter_mut() {
                         px.swap(0, 2)
                     }
@@ -161,7 +172,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     let _ = layers.visible(name, item["visible"] != true);
                 }
             }),
+            WM_TIMER if wp == 1 => {}
+            WM_KEYDOWN if wp == 82 || wp == 9 => APP.with_borrow_mut(|a| {
+                if let Some(r) = a.scene.as_mut().and_then(|s| s.raster.as_mut()) {
+                    r.switch(wp == 9);
+                }
+            }),
             WM_DESTROY => {
+                KillTimer(hwnd, 1);
+                APP.with_borrow_mut(|a| a.scene = None);
                 PostQuitMessage(0);
                 return 0;
             }
@@ -238,6 +257,7 @@ fn native_window_input() {
         layers: demo(),
         home: View::default(),
         local: false,
+        raster: None,
     };
     let h = create_window(scene, 0);
     let coords = |x: i32, y: i32| ((y as u16 as isize) << 16) | x as u16 as isize;
@@ -289,6 +309,7 @@ fn native_window_input() {
                 layers,
                 home,
                 local: true,
+                raster: None,
             });
         });
         SendMessageW(h, WM_SIZE, 0, 0);

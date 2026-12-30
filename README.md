@@ -10,7 +10,7 @@ The current preview supports 2D on Windows and the web. 3D views and native mobi
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-**[v0.1.0-alpha.3 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.3)**
+**[v0.1.0-alpha.4 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.4)**
 
 Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
 
@@ -26,6 +26,19 @@ The preview shares Web Mercator camera math and a CPU renderer across a Windows 
 cargo run --locked --release -p eonloci-map
 cargo run --locked --release -p eonloci-map -- fixtures/river.geojson
 ```
+
+## XYZ 瓦片
+
+Windows 便携包和 Web SDK 均附带四张合成编号瓦片。解压后在 Windows 目录运行以下命令。源码用户可先执行 `node fixtures/xyz.mjs tiles` 生成同一份数据。
+
+```powershell
+.\eonloci-map.exe --xyz "tiles/{z}/{x}/{y}.png"
+.\eonloci-map.exe --smoke --xyz "tiles/{z}/{x}/{y}.png"
+```
+
+首次显示 zoom 1 的四张瓦片。示例仅含这一级。支持本地路径与显式指定的 HTTP(S) PNG 模板。重复传入 `--xyz` 可按 Tab 切源，按 R 刷新，空格复位。可用 `--tile-concurrency 8` 及 `--tile-cache-bytes 134217728` 限制工作线程与缓存。单张 PNG 最大 4 MiB，边长不超过 1024 像素，要求正方形。请使用有权访问的服务并提供必要署名。Windows 使用 WinHTTP，不自动跟随重定向。默认示例不发起网络请求。
+
+The Rust source crate schedules visible tile requests, merges world copies, tracks retry delays and bounds the decoded image cache. Windows accepts a local directory template or HTTP(S) PNG URL. [Web SDK options](web/README.md) cover source switching, refresh and statistics. The tests use generated tiles and a temporary loopback server.
 
 ## GeoJSON 图层校验
 
@@ -66,7 +79,7 @@ node web/points.mjs points.json
 | Crate | Responsibility |
 | --- | --- |
 | core | WGS84 lon/lat ↔ normalized Web Mercator, camera and cursor anchor |
-| source | XYZ tile coverage, clipping and wrap |
+| source | XYZ coverage, request scheduling and cache accounting |
 | render | CPU rasterization of the synthetic scene using tiny-skia |
 | wasm | Browser exports and owned frame buffers |
 | map | Windows UI and headless smoke test |

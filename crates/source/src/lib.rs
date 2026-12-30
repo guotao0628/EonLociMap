@@ -1,5 +1,7 @@
+mod cache;
+pub use cache::*;
 use eonloci_core::View;
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Tile {
     pub z: u32,
     pub x: u32,

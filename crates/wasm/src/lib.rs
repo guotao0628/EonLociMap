@@ -1,3 +1,4 @@
+mod xyz_cache;
 use eonloci_core::View;
 use eonloci_render::{Pixmap, draw_into};
 use std::cell::RefCell;
@@ -8,6 +9,7 @@ struct State {
     io: Vec<u8>,
     surface: Option<Pixmap>,
     tiles: Vec<f64>,
+    cache: eonloci_source::TileCache,
 }
 const MAX_INPUT: usize = 8 * 1024 * 1024;
 fn valid_size(w: u32, h: u32) -> bool {
@@ -101,6 +103,9 @@ impl State {
         let a: V = serde_json::from_slice(&self.io).map_err(|e| e.to_string())?;
         let name = a[1].as_str().unwrap_or_default();
         match a[0].as_str().unwrap_or_default() {
+            op @ ("tileInit" | "tileReset" | "tileStats" | "tilePlan") => {
+                return self.xyz_command(op, &a);
+            }
             "demo" => self.layers = demo(),
             "add" => self.layers.add(name, &a[2], &a[3])?,
             "visible" => self
