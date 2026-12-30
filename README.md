@@ -2,7 +2,11 @@
 
 # EonLociMap
 
-**开源 Rust 二维地图引擎 · An open-source 2D map engine for WebAssembly and Windows**
+**开源二三维一体化前端底层库 · An open-source mapping library for 2D and 3D applications**
+
+面向桌面、Web 和移动应用。当前 Windows 与 Web 提供二维预览，三维视图和原生移动 SDK 处于规划阶段。
+
+The current preview supports 2D on Windows and the web. 3D views and native mobile SDKs are planned.
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
