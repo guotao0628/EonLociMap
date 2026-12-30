@@ -3,9 +3,13 @@ use super::*;
 use serde_json::{Value as V, json};
 type Pos = (f64, f64);
 type Result<T> = std::result::Result<T, String>;
+enum Geometry {
+    Point(Pos),
+    Paths(Vec<Part>),
+}
 struct Feature {
-    kind: String,
-    parts: Vec<Part>,
+    kind: &'static str,
+    geometry: Geometry,
     props: V,
     id: V,
 }
@@ -36,20 +40,36 @@ impl Feature {
         } else {
             f
         };
-        let kind = g["type"].as_str().ok_or("missing geometry type")?;
+        let name = g["type"].as_str().ok_or("missing geometry type")?;
+        let kind = [
+            "Point",
+            "LineString",
+            "Polygon",
+            "MultiPoint",
+            "MultiLineString",
+            "MultiPolygon",
+        ]
+        .into_iter()
+        .find(|&k| k == name)
+        .ok_or_else(|| format!("unsupported geometry: {name}"))?;
         let c = &g["coordinates"];
         let single = kind.strip_prefix("Multi").unwrap_or(kind);
-        let parts = if single != kind {
+        let geometry = if kind == "Point" {
+            let (x, y) = pos(c)?;
+            Geometry::Point(View::new(x, y, 1.).pixel())
+        } else if single != kind {
             let items = array(c)?;
             if items.is_empty() {
                 return Err("empty multi geometry".into());
             }
-            items
-                .iter()
-                .map(|item| Part::new(single, item))
-                .collect::<Result<Vec<_>>>()?
+            Geometry::Paths(
+                items
+                    .iter()
+                    .map(|item| Part::new(single, item))
+                    .collect::<Result<Vec<_>>>()?,
+            )
         } else {
-            vec![Part::new(kind, c)?]
+            Geometry::Paths(vec![Part::new(kind, c)?])
         };
         if !(f["id"].is_null()
             || f["id"].is_string()
@@ -63,15 +83,51 @@ impl Feature {
             return Err("invalid properties".into());
         }
         Ok(Self {
-            kind: kind.into(),
-            parts,
+            kind,
+            geometry,
             props: f["properties"].clone(),
             id: f["id"].clone(),
         })
     }
     fn paint(&self, p: &mut Pixmap, v: View, origin: Pos, s: &Style) {
-        for part in &self.parts {
-            part.draw(p, v, origin, s)
+        match &self.geometry {
+            Geometry::Paths(parts) => {
+                for part in parts {
+                    part.draw(p, v, origin, s)
+                }
+            }
+            Geometry::Point((x, y)) => {
+                let (cx, cy) = v.pixel();
+                let world = v.world();
+                let scale = world / 512.;
+                let top = origin.1 - cy + y * scale;
+                let left = origin.0 - cx;
+                let pad = f64::from(s.radius + s.width * 0.5) + 1.;
+                if top < -pad || top > p.height() as f64 + pad {
+                    return;
+                }
+                let first = ((-pad - left - x * scale) / world).ceil() as i64;
+                let last = ((p.width() as f64 + pad - left - x * scale) / world).floor() as i64;
+                for copy in first..=last {
+                    let sx = (left + copy as f64 * world + x * scale) as f32;
+                    Part::paint_path(
+                        p,
+                        PathBuilder::from_circle(sx, top as f32, s.radius),
+                        true,
+                        s,
+                    )
+                }
+            }
+        }
+    }
+    fn bounds(&self, mut emit: impl FnMut(Pos, Pos)) {
+        match &self.geometry {
+            Geometry::Point(pt) => emit(*pt, *pt),
+            Geometry::Paths(parts) => {
+                for part in parts {
+                    emit(part.lo, part.hi)
+                }
+            }
         }
     }
 }
@@ -164,9 +220,12 @@ impl Part {
             }
             b.finish()
         };
+        Self::paint_path(p, path, poly || point, s)
+    }
+    fn paint_path(p: &mut Pixmap, path: Option<Path>, filled: bool, s: &Style) {
         let Some(path) = path else { return };
         let mut paint = Paint::default();
-        if poly || point {
+        if filled {
             paint.set_color(s.fill);
             p.fill_path(
                 &path,
@@ -255,8 +314,45 @@ impl Style {
 struct Layer {
     name: String,
     features: Vec<Feature>,
+    // Immutable, sorted feature indices. Style and layer changes need no rebuild.
+    by_y: Vec<usize>,
     visible: bool,
     style: Style,
+}
+impl Layer {
+    // Only simple point layers are indexed. Keep the full scan for paths, small
+    // collections and views covering most of the index.
+    fn candidates(&self, v: View, center: Pos, half: Pos) -> Option<Vec<usize>> {
+        if self.by_y.is_empty() {
+            return None;
+        }
+        let world = v.world();
+        let scale = world / 512.;
+        let pad = f64::from(self.style.radius + self.style.width * 0.5) + 2.;
+        let (cx, cy) = v.pixel();
+        let qx = cx + center.0;
+        let qy = cy + center.1;
+        let dy = half.1 + pad;
+        let at = |i: usize| match self.features[i].geometry {
+            Geometry::Point(p) => p,
+            _ => unreachable!(),
+        };
+        let a = self.by_y.partition_point(|&i| at(i).1 * scale < qy - dy);
+        let b = self.by_y.partition_point(|&i| at(i).1 * scale <= qy + dy);
+        if b - a > self.features.len() / 2 && half.0 > 4. {
+            return None;
+        }
+        let mut ids: Vec<_> = self.by_y[a..b]
+            .iter()
+            .copied()
+            .filter(|&i| {
+                let dx = at(i).0 * scale - qx;
+                (dx - world * (dx / world).round()).abs() <= half.0 + pad
+            })
+            .collect();
+        ids.sort_unstable();
+        Some(ids)
+    }
 }
 #[derive(Default)]
 pub struct Layers(Vec<Layer>);
@@ -285,20 +381,65 @@ impl Layers {
         } else {
             vec![Feature::parse(data)?]
         };
+        self.insert(name, features, style)
+    }
+    fn insert(&mut self, name: &str, features: Vec<Feature>, style: &V) -> Result<()> {
+        let mut by_y = Vec::new();
+        if features.len() >= 128
+            && features
+                .iter()
+                .all(|f| matches!(f.geometry, Geometry::Point(_)))
+        {
+            by_y.extend(0..features.len());
+            let y = |i: usize| match features[i].geometry {
+                Geometry::Point(p) => p.1,
+                _ => unreachable!(),
+            };
+            by_y.sort_unstable_by(|&a, &b| y(a).total_cmp(&y(b)));
+        }
         self.0.push(Layer {
             name: name.into(),
             features,
+            by_y,
             visible: true,
             style: Style::default().update(style)?,
         });
         Ok(())
     }
     pub fn load(&mut self, name: &str, text: &str, style: &V) -> Result<()> {
-        self.add(
-            name,
-            &serde_json::from_str(text).map_err(|e| e.to_string())?,
-            style,
-        )
+        use serde_json::value::RawValue;
+        use std::collections::BTreeMap;
+        if name.trim().is_empty() || self.index(name).is_ok() {
+            return Err("empty or duplicate layer name".into());
+        }
+        // Borrow slices of the input instead of retaining every JSON object.
+        let fields: BTreeMap<String, &RawValue> =
+            serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if fields
+            .get("type")
+            .and_then(|t| serde_json::from_str::<String>(t.get()).ok())
+            .as_deref()
+            != Some("FeatureCollection")
+        {
+            return self.add(
+                name,
+                &serde_json::from_str(text).map_err(|e| e.to_string())?,
+                style,
+            );
+        }
+        let rows: Vec<&RawValue> =
+            serde_json::from_str(fields.get("features").ok_or("missing features")?.get())
+                .map_err(|e| e.to_string())?;
+        let mut features = Vec::with_capacity(rows.len());
+        for (i, row) in rows.into_iter().enumerate() {
+            let value: V =
+                serde_json::from_str(row.get()).map_err(|e| format!("feature {i}: {e}"))?;
+            if value["type"] != "Feature" {
+                return Err(format!("expected Feature at {i}"));
+            }
+            features.push(Feature::parse(&value).map_err(|e| format!("feature {i}: {e}"))?);
+        }
+        self.insert(name, features, style)
     }
     pub fn list(&self) -> V {
         V::Array(
@@ -340,11 +481,13 @@ impl Layers {
         let mut spans = Vec::new();
         let mut lo = (0., f64::INFINITY);
         let mut hi = (0., f64::NEG_INFINITY);
-        for part in layer.features.iter().flat_map(|f| &f.parts) {
-            lo.1 = lo.1.min(part.lo.1);
-            hi.1 = hi.1.max(part.hi.1);
-            let x = part.lo.0.rem_euclid(512.);
-            spans.push((x, x + (part.hi.0 - part.lo.0)));
+        for f in &layer.features {
+            f.bounds(|min, max| {
+                lo.1 = lo.1.min(min.1);
+                hi.1 = hi.1.max(max.1);
+                let x = min.0.rem_euclid(512.);
+                spans.push((x, x + (max.0 - min.0)));
+            })
         }
         if spans.is_empty() {
             return Err("empty layer".into());
@@ -376,8 +519,14 @@ impl Layers {
     pub fn paint(&self, p: &mut Pixmap, v: View) {
         let origin = (p.width() as f64 / 2., p.height() as f64 / 2.);
         for l in self.0.iter().filter(|l| l.visible) {
-            for f in &l.features {
-                f.paint(p, v, origin, &l.style)
+            if let Some(ids) = l.candidates(v, (0., 0.), origin) {
+                for i in ids {
+                    l.features[i].paint(p, v, origin, &l.style)
+                }
+            } else {
+                for f in &l.features {
+                    f.paint(p, v, origin, &l.style)
+                }
             }
         }
     }
@@ -388,7 +537,11 @@ impl Layers {
         }
         let mut mask = Pixmap::new(7, 7).unwrap();
         for l in self.0.iter().rev().filter(|l| l.visible) {
-            for (i, f) in l.features.iter().enumerate().rev() {
+            let ids = l.candidates(v, (x, y), (3.5, 3.5));
+            let n = ids.as_ref().map_or(l.features.len(), Vec::len);
+            for rank in (0..n).rev() {
+                let i = ids.as_ref().map_or(rank, |list| list[rank]);
+                let f = &l.features[i];
                 mask.fill(Color::TRANSPARENT);
                 f.paint(&mut mask, v, (3.5 - x, 3.5 - y), &l.style);
                 if mask.pixels().iter().any(|p| p.alpha() > 0) {
@@ -529,5 +682,85 @@ mod tests {
             assert!(l.add("bad",&json!({"type":"FeatureCollection","features":[{"type":"Feature","geometry":f["geometry"]},f]}),&V::Null).is_err());
         }
         assert_eq!(l.list(), before);
+    }
+
+    #[test]
+    fn indexed_grid_matches_full_scan() {
+        let features:Vec<_>=(0..10000).map(|id|json!({"type":"Feature","id":id,"geometry":{"type":"Point","coordinates":[((id%100)-50) as f64/20.,((id/100)-50) as f64/20.]}})).collect();
+        let text = json!({"type":"FeatureCollection","features":features}).to_string();
+        let mut grid = Layers::default();
+        grid.load("grid", &text, &V::Null).unwrap();
+        assert_eq!(grid.0[0].by_y.len(), 10000);
+        let view = View::new(0., 0., 12.);
+        assert!(
+            grid.0[0]
+                .candidates(view, (64., 64.), (3.5, 3.5))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(grid.pick(view, 0., 0.)["id"], 5050);
+        let snapshot = |l: &Layers| {
+            let mut p = Pixmap::new(960, 600).unwrap();
+            l.paint(&mut p, view);
+            let hits: Vec<_> = (0..25)
+                .map(|n| {
+                    l.pick(
+                        view,
+                        (n % 5 - 2) as f64 * 145.64,
+                        (n / 5 - 2) as f64 * 145.64,
+                    )
+                })
+                .collect();
+            (p.take(), hits, l.pick(view, 64., 64.))
+        };
+        let indexed = snapshot(&grid);
+        grid.0[0].by_y.clear();
+        let reference = snapshot(&grid);
+        assert!(indexed.0 == reference.0);
+        assert_eq!(indexed.1, reference.1);
+        assert_eq!(indexed.2, V::Null);
+        assert_eq!(indexed.2, reference.2);
+    }
+    #[test]
+    fn wrapped_and_stacked_candidates_keep_order() {
+        let mut data:Vec<_>=(0..160).map(|id|json!({"type":"Feature","id":id,"geometry":{"type":"Point","coordinates":[0,id-80]}})).collect();
+        for id in [160, 161] {
+            data.push(json!({"type":"Feature","id":id,"geometry":{"type":"Point","coordinates":[-179.9,0]}}));
+        }
+        let mut l = Layers::default();
+        l.add(
+            "wrap",
+            &json!({"type":"FeatureCollection","features":data}),
+            &V::Null,
+        )
+        .unwrap();
+        let v = View::new(179.9, 0., 9.5);
+        let (x, y) = v.project(-179.9, 0.);
+        assert_eq!(l.pick(v, x, y)["id"], 161);
+        assert!(l.pick(v, x + 31., y).is_null());
+        l.style("wrap", &json!({"radius":33})).unwrap();
+        assert_eq!(l.pick(v, x + 31., y)["id"], 161);
+        l.style("wrap", &json!({"fill":"#00000000","stroke":"#00000000"}))
+            .unwrap();
+        assert_eq!(l.pick(v, x, y), V::Null);
+    }
+    #[test]
+    fn raw_collection_load_is_atomic() {
+        let mut l = demo();
+        let before = l.list();
+        let bad = r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[0,0]}},{"type":"Feature","geometry":null}]}"#;
+        assert!(
+            l.load("bad", bad, &V::Null)
+                .unwrap_err()
+                .contains("feature 1")
+        );
+        assert_eq!(l.list(), before);
+        l.load(
+            "empty",
+            r#"{"type":"FeatureCollection","features":[]}"#,
+            &V::Null,
+        )
+        .unwrap();
+        assert!(l.fit("empty", 10, 10).is_err());
     }
 }

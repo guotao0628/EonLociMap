@@ -13,6 +13,7 @@ use windows_sys::{
 struct App {
     view: View,
     scene: Option<Scene>,
+    surface: Option<Pixmap>,
     start: Option<(f64, f64)>,
     drag: Option<(f64, f64)>,
 }
@@ -30,8 +31,13 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 let mut ps = zeroed();
                 let dc = BeginPaint(hwnd, &mut ps);
                 if w > 0 && h > 0 {
-                    let mut p = APP.with_borrow(|a| {
-                        a.scene.as_ref().unwrap().render(a.view, w as u32, h as u32)
+                    let mut p = APP.with_borrow_mut(|a| {
+                        a.scene.as_ref().unwrap().render(
+                            a.view,
+                            w as u32,
+                            h as u32,
+                            a.surface.take(),
+                        )
                     });
                     for px in p.data_mut().as_chunks_mut::<4>().0.iter_mut() {
                         px.swap(0, 2)
@@ -57,6 +63,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         DIB_RGB_COLORS,
                         SRCCOPY,
                     );
+                    APP.with_borrow_mut(|a| a.surface = Some(p));
                 }
                 EndPaint(hwnd, &ps);
                 return 0;

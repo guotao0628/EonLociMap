@@ -6,7 +6,7 @@
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-**[v0.1.0-alpha.1 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.1)**
+**[v0.1.0-alpha.2 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.2)**
 
 Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
 
@@ -41,6 +41,15 @@ node web/parity.mjs
 另用 `tsc --noEmit --strict web/map.d.ts` 核对类型。在已安装 Playwright 和 Edge 的测试环境中运行 `node web/browser.cjs` 做本地浏览器回归。
 
 将编译出的 `target/wasm32-unknown-unknown/release/eonloci_wasm.wasm` 和 [web/map.js](web/map.js) 放到同一静态站点。参见 [官网源码](https://github.com/guotao0628/EonLociMap-website)。
+
+## 10,000-point benchmark
+
+```sh
+cargo build --locked --release -p eonloci-map --example points
+node web/points.mjs points.json
+```
+
+请先按上文构建 WASM。每次生成 100 × 100 个点，视图为 960 × 600、zoom 12。测试连续平移、中心点命中和空白处未命中。完整方法见 [性能测试](BENCHMARK.md)。[双端实测](https://guotao0628.github.io/EonLociMap-website/bench.html)
 
 ## Workspace
 

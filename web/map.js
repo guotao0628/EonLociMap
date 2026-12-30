@@ -37,8 +37,10 @@ export async function createMap(canvas, bytes, options = {}) {
   function schedule() { if (!dead && !raf) raf = requestAnimationFrame(render) }
   function render() {
     raf = 0
-    const w = canvas.width = Math.min(4096,canvas.clientWidth)
-    const h = canvas.height = Math.min(4096,canvas.clientHeight)
+    const w = Math.min(4096,canvas.clientWidth)
+    const h = Math.min(4096,canvas.clientHeight)
+    if (canvas.width!==w) canvas.width=w
+    if (canvas.height!==h) canvas.height=h
     if (!w || !h) return
     if (blank) {
       ctx.fillStyle='#f1f5f3'
@@ -47,6 +49,7 @@ export async function createMap(canvas, bytes, options = {}) {
       const p = m.frame(w,h,false)
       ctx.putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4),w,h),0,0)
     } else {
+      ctx.clearRect(0,0,w,h)
       const p = m.xyz(w,h)
       const list = new Float64Array(m.memory.buffer,p,m.value(3))
       for (let i=0; i<list.length; i+=6) {
@@ -70,8 +73,8 @@ export async function createMap(canvas, bytes, options = {}) {
       }
     }
     if (blank || options.xyz) {
-      overlay.width=w
-      overlay.height=h
+      if (overlay.width!==w) overlay.width=w
+      if (overlay.height!==h) overlay.height=h
       const p=m.overlay(w,h)
       overlay.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(m.memory.buffer,p,w*h*4),w,h),0,0)
       ctx.drawImage(overlay,0,0)

@@ -12,3 +12,6 @@ eonloci-core.workspace=true
 eonloci-render.workspace=true
 [target.'cfg(windows)'.dependencies]
 windows-sys={version="0.61",features=["Win32_Foundation","Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi","Win32_System_LibraryLoader","Win32_UI_Input_KeyboardAndMouse"]}
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys={version="0.61",features=["Win32_System_ProcessStatus","Win32_System_Threading"]}

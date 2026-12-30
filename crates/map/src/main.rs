@@ -1,6 +1,6 @@
 use eonloci_core::View;
 use eonloci_render::{
-    Pixmap, draw,
+    Pixmap, draw_into,
     vector::{Layers, demo},
 };
 #[cfg(windows)]
@@ -11,14 +11,15 @@ struct Scene {
     local: bool,
 }
 impl Scene {
-    fn render(&self, v: View, w: u32, h: u32) -> Pixmap {
-        let mut p = if self.local {
-            let mut p = Pixmap::new(w, h).unwrap();
-            p.fill(eonloci_render::BACKGROUND);
-            p
+    fn render(&self, v: View, w: u32, h: u32, previous: Option<Pixmap>) -> Pixmap {
+        let mut p = previous
+            .filter(|p| p.width() == w && p.height() == h)
+            .unwrap_or_else(|| Pixmap::new(w, h).unwrap());
+        if self.local {
+            p.fill(eonloci_render::BACKGROUND)
         } else {
-            draw(v, w, h, false)
-        };
+            draw_into(&mut p, v, false)
+        }
         self.layers.paint(&mut p, v);
         p
     }
@@ -55,7 +56,7 @@ fn main() -> Result<(), String> {
         };
     }
     if smoke {
-        let p = scene.render(scene.home, 960, 600);
+        let p = scene.render(scene.home, 960, 600, None);
         if !scene.local {
             let hit = scene.layers.pick(scene.home, -35., 66.);
             assert_eq!(hit["id"], 3);

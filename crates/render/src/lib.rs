@@ -26,6 +26,12 @@ pub fn transform(v: View, w: u32, h: u32) -> Transform {
 }
 pub fn draw(v: View, w: u32, h: u32, route: bool) -> Pixmap {
     let mut p = Pixmap::new(w, h).expect("nonempty viewport");
+    draw_into(&mut p, v, route);
+    p
+}
+/// Repaint an existing RGBA surface, clearing all previous contents.
+pub fn draw_into(p: &mut Pixmap, v: View, route: bool) {
+    let (w, h) = (p.width(), p.height());
     p.fill(color(0xeeeade));
     let tr = transform(v, w, h);
     let s = tr.sx;
@@ -131,7 +137,6 @@ pub fn draw(v: View, w: u32, h: u32, route: bool) -> Pixmap {
             }
         }
     }
-    p
 }
 #[test]
 fn layer() {

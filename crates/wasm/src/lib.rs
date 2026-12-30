@@ -1,12 +1,12 @@
 use eonloci_core::View;
-use eonloci_render::draw;
+use eonloci_render::{Pixmap, draw_into};
 use std::cell::RefCell;
 #[derive(Default)]
 struct State {
     v: View,
     layers: Layers,
     io: Vec<u8>,
-    data: Vec<u8>,
+    surface: Option<Pixmap>,
     tiles: Vec<f64>,
 }
 const MAX_INPUT: usize = 8 * 1024 * 1024;
@@ -41,10 +41,10 @@ pub extern "C" fn frame(w: u32, h: u32, route: bool) -> *const u8 {
         return std::ptr::null();
     }
     MAP.with_borrow_mut(|m| {
-        let mut p = draw(m.v, w, h, route);
-        m.layers.paint(&mut p, m.v);
-        m.data = p.take();
-        m.data.as_ptr()
+        let p = surface(&mut m.surface, w, h);
+        draw_into(p, m.v, route);
+        m.layers.paint(p, m.v);
+        p.data().as_ptr()
     })
 }
 #[unsafe(no_mangle)]
@@ -75,8 +75,29 @@ pub extern "C" fn input(len: usize) -> *mut u8 {
         m.io.as_mut_ptr()
     })
 }
+fn surface(slot: &mut Option<Pixmap>, w: u32, h: u32) -> &mut Pixmap {
+    if slot
+        .as_ref()
+        .is_some_and(|p| p.width() != w || p.height() != h)
+    {
+        *slot = None
+    }
+    slot.get_or_insert_with(|| Pixmap::new(w, h).unwrap())
+}
 impl State {
     fn apply(&mut self) -> Result<V, String> {
+        if self.io.starts_with(br#"["add","#) {
+            let args: Vec<&serde_json::value::RawValue> =
+                serde_json::from_slice(&self.io).map_err(|e| e.to_string())?;
+            if args.len() < 3 {
+                return Err("missing layer data".into());
+            }
+            let name: String = serde_json::from_str(args[1].get()).map_err(|e| e.to_string())?;
+            let style: V = serde_json::from_str(args.get(3).map_or("null", |v| v.get()))
+                .map_err(|e| e.to_string())?;
+            self.layers.load(&name, args[2].get(), &style)?;
+            return Ok(V::Null);
+        }
         let a: V = serde_json::from_slice(&self.io).map_err(|e| e.to_string())?;
         let name = a[1].as_str().unwrap_or_default();
         match a[0].as_str().unwrap_or_default() {
@@ -136,18 +157,24 @@ pub extern "C" fn overlay(w: u32, h: u32) -> *const u8 {
         return std::ptr::null();
     }
     MAP.with_borrow_mut(|m| {
-        let mut p = eonloci_render::Pixmap::new(w, h).unwrap();
-        m.layers.paint(&mut p, m.v);
-        m.data = p.take();
-        for px in m.data.as_chunks_mut::<4>().0 {
-            let a = px[3] as u32;
-            if a > 0 && a < 255 {
-                for x in &mut px[..3] {
-                    *x = ((*x as u32 * 255 + a / 2) / a) as u8
+        let p = surface(&mut m.surface, w, h);
+        p.data_mut().fill(0);
+        m.layers.paint(p, m.v);
+        // Empty spans are common at large scales. Omit transparent runs.
+        for span in p.data_mut().chunks_mut(64) {
+            if span.len() == 64 && span == [0; 64] {
+                continue;
+            }
+            for px in span.as_chunks_mut::<4>().0 {
+                let a = px[3] as u32;
+                if a > 0 && a < 255 {
+                    for x in &mut px[..3] {
+                        *x = ((*x as u32 * 255 + a / 2) / a) as u8
+                    }
                 }
             }
         }
-        m.data.as_ptr()
+        p.data().as_ptr()
     })
 }
 #[cfg(test)]
