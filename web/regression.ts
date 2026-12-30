@@ -214,6 +214,17 @@ async function repeatedOverlay(bytes:ArrayBuffer){
     const point={type:'Point',coordinates:[0,0]}
     view.addGeoJSON('red',point,{fill:'#ff0000'})
     await check('red',[255,0,0])
+    const original=ctx.getImageData(410,280,100,40).data
+    for(let i=0;i<5;i++){
+      expect(key('ArrowRight'),'pan away')
+      await settle()
+      const old=ctx.getImageData(480,300,1,1).data
+      expect(old[0]===241 && old[1]===245 && old[2]===243 && view.pick(440,300)?.layer==='red','pan left a trail')
+      expect(key('ArrowLeft'),'pan back')
+      await settle()
+      const returned=ctx.getImageData(410,280,100,40).data
+      expect(returned.every((v,k)=>v===original[k]),'restored overlay differs')
+    }
     view.addGeoJSON('blue',point,{fill:'#0000ff'})
     await check('blue',[0,0,255])
     view.moveLayer('red',1)

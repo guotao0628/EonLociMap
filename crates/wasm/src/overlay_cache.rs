@@ -99,12 +99,19 @@ pub(super) struct Cache {
     // A dense view should not be encoded again on every redraw.
     recent: VecDeque<(Camera, bool)>,
     frames: VecDeque<(Camera, Sparse)>,
+    // Only restored overlays have a known set of nonempty spans.
+    restored: Option<Camera>,
 }
 
 impl Cache {
     pub(super) fn clear(&mut self) {
+        self.forget_surface();
         self.recent.clear();
         self.frames.clear();
+    }
+
+    pub(super) fn forget_surface(&mut self) {
+        self.restored = None;
     }
 
     pub(super) fn draw(&mut self, p: &mut Pixmap, view: View, paint: impl FnOnce(&mut Pixmap)) {
@@ -114,9 +121,23 @@ impl Cache {
             zoom: view.zoom(),
         };
         let pixels = p.data_mut();
-        pixels.fill(0);
+        // The SDK reads the surface between calls. After a cached redraw
+        // at the same dimensions, only those spans can still contain ink.
+        let previous = self
+            .restored
+            .take()
+            .filter(|last| last.size == camera.size)
+            .and_then(|last| self.frames.iter().find(|(v, _)| *v == last));
+        if let Some((_, frame)) = previous {
+            for span in &frame.runs {
+                pixels[span.range()].fill(0);
+            }
+        } else {
+            pixels.fill(0);
+        }
         if let Some((_, frame)) = self.frames.iter().find(|(v, _)| *v == camera) {
             frame.restore(pixels);
+            self.restored = Some(camera);
             return;
         }
         paint(p);
@@ -233,5 +254,41 @@ mod tests {
         assert!(cache.frames.len() < VIEWS);
         cache.clear();
         assert!(cache.frames.is_empty() && cache.recent.is_empty());
+    }
+
+    #[test]
+    fn cached_views_clear_each_other_and_survive_full_frame_writes() {
+        let mut cache = Cache::default();
+        let mut p = Pixmap::new(10, 2).unwrap();
+        let views = [
+            View::new(0., 0., 8.),
+            View::new(1., 0., 8.),
+            View::new(2., 0., 8.),
+        ];
+        for _ in 0..6 {
+            for (i, view) in views.into_iter().enumerate() {
+                let mut expected = [0u8; 80];
+                if i != 2 {
+                    expected[i * 76 + 3] = 255;
+                }
+                cache.draw(&mut p, view, |p| {
+                    assert!(p.data().iter().all(|&x| x == 0));
+                    p.data_mut().copy_from_slice(&expected);
+                });
+                assert_eq!(p.data(), expected);
+            }
+        }
+        cache.forget_surface();
+        p.data_mut().fill(127);
+        cache.draw(&mut p, views[0], |_| panic!("expected a cache hit"));
+        assert_eq!(p.data().iter().filter(|&&v| v != 0).count(), 1);
+        let mut resized = Pixmap::new(2, 10).unwrap();
+        resized.data_mut().fill(127);
+        cache.draw(&mut resized, views[0], |_| {});
+        assert!(resized.data().iter().all(|&x| x == 0));
+        cache.draw(&mut p, views[1], |_| panic!("expected a cache hit"));
+        cache.clear();
+        cache.draw(&mut p, views[1], |_| {});
+        assert!(p.data().iter().all(|&x| x == 0));
     }
 }

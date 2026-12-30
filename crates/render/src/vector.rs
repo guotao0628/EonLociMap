@@ -1,7 +1,10 @@
 //! Small local GeoJSON layers. Rendering and picking use the same paths.
+#[cfg(not(target_arch = "wasm32"))]
+mod circles;
 mod maps;
 #[cfg(test)]
 mod pick_tests;
+mod point_row;
 mod polygon;
 use super::*;
 use serde_json::{Value as V, json};
@@ -40,6 +43,9 @@ fn line(v: &V) -> Result<Vec<Pos>> {
         return Err("line needs at least two positions".into());
     }
     Ok(points)
+}
+fn valid_id(id: &V) -> bool {
+    id.is_null() || id.is_string() || id.as_f64().is_some_and(|n| n.abs() <= 9007199254740991.)
 }
 impl Feature {
     fn validate(f: &V) -> Result<(&'static str, Geometry)> {
@@ -82,12 +88,7 @@ impl Feature {
         } else {
             Geometry::Paths(vec![Part::new(kind, c)?])
         };
-        if !(f["id"].is_null()
-            || f["id"].is_string()
-            || f["id"]
-                .as_f64()
-                .is_some_and(|n| n.abs() <= 9007199254740991.))
-        {
+        if !valid_id(&f["id"]) {
             return Err("use a string for large IDs; expected string or safe number".into());
         }
         if !f["properties"].is_null() && !f["properties"].is_object() {
@@ -126,6 +127,16 @@ impl Feature {
         })
     }
     fn paint(&self, p: &mut Pixmap, v: View, origin: Pos, s: &Style) {
+        self.paint_with(p, v, origin, s, None)
+    }
+    fn paint_with(
+        &self,
+        p: &mut Pixmap,
+        v: View,
+        origin: Pos,
+        s: &Style,
+        mut stroker: Option<&mut PathStroker>,
+    ) {
         match &self.geometry {
             Geometry::Paths(parts) => {
                 for part in parts {
@@ -146,11 +157,18 @@ impl Feature {
                 let last = ((p.width() as f64 + pad - left - x * scale) / world).floor() as i64;
                 for copy in first..=last {
                     let sx = (left + copy as f64 * world + x * scale) as f32;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(builder) = stroker.as_deref_mut().filter(|_| s.width > 1.)
+                        && circles::draw(p, sx, top as f32, s, builder)
+                    {
+                        continue;
+                    }
                     Part::paint_path(
                         p,
                         PathBuilder::from_circle(sx, top as f32, s.radius),
                         true,
                         s,
+                        stroker.as_deref_mut(),
                     )
                 }
             }
@@ -303,9 +321,15 @@ impl Part {
             }
             b.finish()
         };
-        Self::paint_path(p, path, poly || point, s)
+        Self::paint_path(p, path, poly || point, s, None)
     }
-    fn paint_path(p: &mut Pixmap, path: Option<Path>, filled: bool, s: &Style) {
+    fn paint_path(
+        p: &mut Pixmap,
+        path: Option<Path>,
+        filled: bool,
+        s: &Style,
+        stroker: Option<&mut PathStroker>,
+    ) {
         let Some(path) = path else { return };
         let mut paint = Paint::default();
         if filled {
@@ -319,18 +343,27 @@ impl Part {
             );
         }
         paint.set_color(s.stroke);
-        p.stroke_path(
-            &path,
-            &paint,
-            &Stroke {
-                width: s.width,
-                line_cap: LineCap::Round,
-                line_join: LineJoin::Round,
-                ..Default::default()
-            },
-            Transform::identity(),
-            None,
-        );
+        let stroke = Stroke {
+            width: s.width,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..Default::default()
+        };
+        // Circle paths are already in screen coordinates. Reuse the outline
+        // builder within the frame, leaving hairlines to the rasterizer.
+        if let Some(builder) = stroker.filter(|_| s.width > 1.) {
+            if let Some(outline) = builder.stroke(&path, &stroke, 1.) {
+                p.fill_path(
+                    &outline,
+                    &paint,
+                    FillRule::Winding,
+                    Transform::identity(),
+                    None,
+                );
+            }
+        } else {
+            p.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+        }
     }
 }
 #[derive(Clone, Copy)]
@@ -551,6 +584,10 @@ impl Layers {
                 .map_err(|e| e.to_string())?;
         let mut features = Vec::with_capacity(rows.len());
         for (i, row) in rows.into_iter().enumerate() {
+            if let Some(feature) = point_row::decode(row.get()) {
+                features.push(feature);
+                continue;
+            }
             let value: V =
                 serde_json::from_str(row.get()).map_err(|e| format!("feature {i}: {e}"))?;
             if value["type"] != "Feature" {
@@ -637,14 +674,15 @@ impl Layers {
     }
     pub fn paint(&self, p: &mut Pixmap, v: View) {
         let origin = (p.width() as f64 / 2., p.height() as f64 / 2.);
+        let mut stroker = PathStroker::new();
         for l in self.0.iter().filter(|l| l.visible) {
             if let Some(ids) = l.candidates(v, (0., 0.), origin) {
                 for &i in ids.iter() {
-                    l.features[i].paint(p, v, origin, &l.style)
+                    l.features[i].paint_with(p, v, origin, &l.style, Some(&mut stroker))
                 }
             } else {
                 for f in &l.features {
-                    f.paint(p, v, origin, &l.style)
+                    f.paint_with(p, v, origin, &l.style, Some(&mut stroker))
                 }
             }
         }
@@ -921,5 +959,37 @@ mod tests {
         )
         .unwrap();
         assert!(l.fit("empty", 10, 10).is_err());
+    }
+
+    #[test]
+    fn shared_stroker_matches_individual_strokes() {
+        let view = View::new(179.99, 0., 8.);
+        let mut layers = Layers::default();
+        for (i, width) in [0.5, 1., 1.01, 3., 9., 64.].into_iter().enumerate() {
+            let features = [
+                (179.99, 0.),
+                (-179.99, 0.01),
+                (179.89, -0.007),
+                (179.63, 0.1),
+            ]
+            .map(
+                |(x, y)| json!({"type":"Feature","geometry":{"type":"Point","coordinates":[x,y]}}),
+            );
+            layers.add(&i.to_string(),&json!({"type":"FeatureCollection","features":features}),
+                &json!({"width":width,"radius":2.25+i as f64,"stroke":"#217fff80","fill":"#c833665a"})).unwrap();
+        }
+        for (w, h) in [(129, 65), (32, 32), (143, 77)] {
+            let mut actual = Pixmap::new(w, h).unwrap();
+            actual.fill(color(0xbadbea));
+            let mut expected = actual.clone();
+            let origin = (w as f64 / 2., h as f64 / 2.);
+            for layer in &layers.0 {
+                for f in &layer.features {
+                    f.paint(&mut expected, view, origin, &layer.style);
+                }
+            }
+            layers.paint(&mut actual, view);
+            assert!(actual.data() == expected.data());
+        }
     }
 }

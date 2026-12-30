@@ -46,6 +46,7 @@ pub extern "C" fn frame(w: u32, h: u32, route: bool) -> *const u8 {
     }
     MAP.with_borrow_mut(|m| {
         let p = surface(&mut m.surface, w, h);
+        m.overlays.forget_surface();
         draw_into(p, m.v, route);
         m.layers.paint(p, m.v);
         p.data().as_ptr()

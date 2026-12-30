@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.3 · 点要素导入与重复绘制
+
+- 常规二维点要素直接解析坐标和属性。含扩展字段、额外坐标或其他几何的记录仍使用完整解析流程。
+- Windows 对未裁剪的小圆点检查位置、样式、尺寸及背景后复用像素。Web 模块移除调试符号。Web 在同尺寸缓存画面之间切换时，仅清理上一张画面写过的区域。尺寸变化、图层编辑和完整帧写入后会重新清理画布。
+- Windows 参数、Web 接口和二维功能范围不变。Windows 便携程序未签名，回退请恢复完整的 v0.1.2 目录。
+
+This patch optimizes point imports, caches small point sprites on Windows and clears sparse overlays by their previous spans. The CLI and TypeScript interfaces are unchanged. Restore the complete v0.1.2 directory to roll back.
+
 ## v0.1.2 · 点图层拾取与变尺寸绘制
 
 - 纯点图层按纵坐标和横坐标排序。查询落在同一纬度且未跨越世界边界时，进一步缩小搜索范围。重叠点保持原来绘制和拾取顺序。

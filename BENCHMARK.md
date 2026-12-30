@@ -10,6 +10,14 @@ Run the commands in [README](README.md) on Windows x64 with a release build. The
 - 原生端用与应用相同的 Layers::paint 和 Layers::pick。为保证新旧版比较一致，原生计时每帧都新建透明 Pixmap，不含窗口展示。WASM 由 Node.js 驱动，调用 overlay，包含透明通道转换；拾取包含 JSON 命令往返。两端均不含网络、DOM 和显示器合成。
 - Windows 统计进程峰值工作集，WASM 统计实例线性内存高水位，不含 JS 堆。两种指标分别做版本内对比，不应横向等同。
 
+## v0.1.3 与 v0.1.2
+
+- 两版在同一设备上交替先后顺序。使用同一份万点数据，每版各运行 20 个 Windows 进程和 20 个 WASM 实例。每轮按上述方法计时，合并每端 2,400 帧计算 P50 和 P95。另看每轮 P95 和后段变化，保留慢帧。
+- 加载分开计时。在每版 120 个新 Node.js 进程中，先在内存中准备模块字节和编码后的万点命令，再测模块编译、实例化和首次导入。另测包含 JS 序列化、编码、复制和命令返回的常规导入。不含下载和进程启动。
+- 固定尺寸测试会重访相同视图。另测连续新视图和尺寸切换，核对画面、命中、内存高水位和长时间循环结果。原生绘制计时不含窗口合成，Web 计时不含浏览器布局。
+
+Measure module startup separately from data import. Alternate both versions on the same machine. Compare repeated and new views separately, including slow frames. These measurements do not predict network latency or display refresh rates.
+
 ## v0.1.2 与 v0.1.1
 
 - 万点变化落点测试交替运行两版。每轮预热 200 次后测 10,000 次命中，依次选择中心附近 5 列 × 3 行，在横向 ±4 和纵向 ±3 像素内改变落点。以原始要素 ID 校验。重复中心、变化落点和空白查询分别统计。

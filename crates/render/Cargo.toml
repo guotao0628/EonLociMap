@@ -11,4 +11,5 @@ eonloci-core.workspace=true
 tiny-skia={version="0.12",default-features=false,features=["std"]}
 
 
+serde={version="1",features=["derive"]}
 serde_json={version="1", features=["raw_value","float_roundtrip"]}
