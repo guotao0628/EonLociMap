@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-beta.2 · 点拾取和连续操作
+
+- Windows 与 WASM 共用点拾取优化。确定命中填充区域时跳过掩膜绘制，完全透明的图层不参与拾取。其他候选按需使用原来的像素检查。
+- 保留三像素容差、图层和要素顺序、长 ID 与属性。新增边缘、跨日期线、空心符号、反复点击、图层替换与失败恢复回归测试。
+- 首版范围保持冻结。沿用 beta.1 的 Windows 参数和 Web 类型声明。Windows 便携程序未签名。回退时恢复 beta.1 完整目录。
+
+Windows and WASM avoid rendering a mask for unambiguous point interiors. Ambiguous hits use the original pixel check. Regression coverage includes repeated picks, borders, wrapped copies, hollow symbols and layer replacement. Public interfaces are unchanged. Restore the complete beta.1 package to roll back.
+
 ## v0.1.0-beta.1 · 二维综合回归
 
 - 保留 alpha.6 的命令行参数和 Web 类型声明，覆盖离线街区、万点拾取、GeoJSON、XYZ、宿主生命周期和 Maps 观测页。

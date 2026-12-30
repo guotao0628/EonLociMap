@@ -114,9 +114,46 @@ async function recovery(bytes:ArrayBuffer){
   }finally{view.destroy()}
 }
 
+async function repeatedPicks(bytes:ArrayBuffer){
+  const view=await createMap(canvas,bytes,{blank:true,center:[0,0],zoom:12})
+  try{
+    const features=Array.from({length:10000},(_,id)=>({
+      type:'Feature',id,properties:{station:id},
+      geometry:{type:'Point',coordinates:[(id%100-50)/20,(Math.floor(id/100)-50)/20]}
+    }))
+    view.addGeoJSON('grid',{type:'FeatureCollection',features})
+    view.addGeoJSON('ring',{type:'Point',coordinates:[0,0]},{radius:12,fill:'#00000000'})
+    await settle()
+    expect(view.pick(492,300)?.layer==='ring','stroke hit')
+    const step=256*2**12/360/20
+    for(let batch=0;batch<100;batch++){
+      view.setVisible('ring',batch%2===0)
+      rejects(()=>view.setStyle('grid',{radius:0}))
+      for(let i=0;i<100;i++){
+        const col=i%5-2
+        const x=480+col*step
+        const hit=view.pick(x,300)
+        expect(hit?.id===5050+col && hit.properties?.station===hit.id,'grid identity')
+        expect(view.pick(x+64,364)===null,'grid miss')
+      }
+      if(batch%10===9){
+        key('ArrowRight')
+        expect(view.pick(440,300)?.id===5050,'grid after pan')
+        view.reset()
+        await frame()
+      }
+    }
+    view.setStyle('grid',{fill:'#00000000',stroke:'#00000000'})
+    expect(view.pick(480,300)===null,'invisible grid')
+    view.removeLayer('grid')
+    view.addGeoJSON('grid',{type:'Feature',id:0,geometry:{type:'Point',coordinates:[0,0]}})
+    expect(view.pick(480,300)?.id===0,'replacement grid')
+  }finally{view.destroy()}
+}
+
 export async function verifyRegression(){
   const bytes=await (await fetch('/map.wasm')).arrayBuffer()
-  const checks=[keyboard,hostEvents,pausedTiles,recovery]
+  const checks=[keyboard,hostEvents,pausedTiles,recovery,repeatedPicks]
   const failures=[]
   for(const run of checks){
     try{await run(bytes)}catch(error){failures.push(run.name+' '+String(error))}

@@ -10,6 +10,14 @@ Run the commands in [README](README.md) on Windows x64 with a release build. The
 - 原生端用与应用相同的 Layers::paint 和 Layers::pick。为保证新旧版比较一致，原生计时每帧都新建透明 Pixmap，不含窗口展示。WASM 由 Node.js 驱动，调用 overlay，包含透明通道转换；拾取包含 JSON 命令往返。两端均不含网络、DOM 和显示器合成。
 - Windows 统计进程峰值工作集，WASM 统计实例线性内存高水位，不含 JS 堆。两种指标分别做版本内对比，不应横向等同。
 
+## beta.1 与 beta.2 复测 / Comparing beta.1 and beta.2
+
+分别在两个标签下构建相同的 points 示例。将两份发行包的 WASM 与对应的原生示例配对。使用同一份 web/points.mjs，每次传入 1 轮，交替执行 20 对，奇偶对交换先后顺序。每个版本每端合并 6,000 个命中、6,000 个未命中、2,400 个绘制样本和 20 个加载样本。保留各轮原始结果，峰值取 20 轮最大值。校验输入和 WASM 最终帧散列。
+
+中心命中测试测量填充点内部，不能代表边缘、空心符号、重叠点或路径的耗时。Windows 与浏览器另做连续拾取、切换图层和错误恢复检查。Rust 将拾取结果与独立的逐要素栅格检查对照。
+
+Run 20 pairs with alternating order, one run per invocation. Use the same script and matching executable and WASM for each version. Pool the samples within each platform and version before computing quantiles. The center probes measure filled point interiors only. Border and path performance may differ.
+
 ## Reproducing the baseline
 
 Use a separate checkout of v0.1.0-alpha.1. Copy only the new native example and its Windows dev-dependency section into the baseline checkout, then compile that example and use the original release WASM. Run the same alpha.2 script for each build.

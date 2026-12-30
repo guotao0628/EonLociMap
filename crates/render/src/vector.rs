@@ -1,5 +1,7 @@
 //! Small local GeoJSON layers. Rendering and picking use the same paths.
 mod maps;
+#[cfg(test)]
+mod pick_tests;
 mod polygon;
 use super::*;
 use serde_json::{Value as V, json};
@@ -124,6 +126,29 @@ impl Feature {
                 }
             }
         }
+    }
+    // A filled point well inside the 7x7 pick mask covers its center pixel.
+    // Leave more than the half-diagonal for subpixel rasterization. This is
+    // only a positive test: edges, faint fills and strokes still use paint().
+    fn covers_center(&self, v: View, x: f64, y: f64, style: &Style) -> bool {
+        let Geometry::Point((px, py)) = self.geometry else {
+            return false;
+        };
+        if style.fill.alpha() < 0.5 || style.radius < 2. {
+            return false;
+        }
+        let (cx, cy) = v.pixel();
+        let world = v.world();
+        // Avoid cancellation for out-of-viewport queries many worlds away.
+        if x.abs() > 16. * world {
+            return false;
+        }
+        let scale = world / 512.;
+        let dx = px * scale - cx - x;
+        let dx = dx - (dx / world).round() * world;
+        let dy = py * scale - cy - y;
+        let inner = f64::from(style.radius) - 1.5;
+        dx * dx + dy * dy <= inner * inner
     }
     fn bounds(&self, mut emit: impl FnMut(Pos, Pos)) {
         match &self.geometry {
@@ -573,18 +598,25 @@ impl Layers {
         if !x.is_finite() || !y.is_finite() {
             return V::Null;
         }
-        let mut mask = Pixmap::new(7, 7).unwrap();
+        let mut mask = None;
         for l in self.0.iter().rev().filter(|l| l.visible) {
+            if l.style.fill.alpha() == 0. && l.style.stroke.alpha() == 0. {
+                continue;
+            }
             let ids = l.candidates(v, (x, y), (3.5, 3.5));
             let n = ids.as_ref().map_or(l.features.len(), Vec::len);
             for rank in (0..n).rev() {
                 let i = ids.as_ref().map_or(rank, |list| list[rank]);
                 let f = &l.features[i];
-                mask.fill(Color::TRANSPARENT);
-                f.paint(&mut mask, v, (3.5 - x, 3.5 - y), &l.style);
-                if mask.pixels().iter().any(|p| p.alpha() > 0) {
-                    return json!({"layer":l.name,"index":i,"id":f.id,"type":f.kind,"properties":f.props});
+                if !f.covers_center(v, x, y, &l.style) {
+                    let mask = mask.get_or_insert_with(|| Pixmap::new(7, 7).unwrap());
+                    mask.fill(Color::TRANSPARENT);
+                    f.paint(mask, v, (3.5 - x, 3.5 - y), &l.style);
+                    if !mask.pixels().iter().any(|p| p.alpha() > 0) {
+                        continue;
+                    }
                 }
+                return json!({"layer":l.name,"index":i,"id":f.id,"type":f.kind,"properties":f.props});
             }
         }
         V::Null

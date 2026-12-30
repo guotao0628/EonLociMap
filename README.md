@@ -10,7 +10,7 @@ EonLociMap is an open-source mapping library. The Windows x64 and Web previews s
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-**[v0.1.0-beta.1 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-beta.1)**
+**[v0.1.0-beta.2 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-beta.2)**
 
 Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
 
@@ -18,9 +18,9 @@ Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-ma
 
 The preview shares Web Mercator camera math and a CPU renderer across a Windows window and a browser canvas. The web adapter also accepts XYZ tiles. The offline scene is finite. Reset the view if you pan outside it. Click a feature to inspect its attributes. No GPU backend or published npm package yet.
 
-## v0.1.0-beta.1 · 二维功能范围 / 2D feature scope
+## v0.1.0-beta.2 · 二维功能范围 / 2D feature scope
 
-本版冻结 Windows x64 便携程序和 Web SDK 的首版功能范围，沿用 alpha.6 的命令行参数和 [TypeScript 声明](web/map.d.ts)。Web 接口包括 createMap 和 19 个实例方法。Windows 通过本地程序使用，浏览器通过 JavaScript 和 WASM 接入。内部 WASM 指针仅供配套 SDK 使用。
+本版继续冻结 Windows x64 便携程序和 Web SDK 的首版功能范围，沿用 beta.1 的命令行参数和 [TypeScript 声明](web/map.d.ts)。Web 接口包括 createMap 和 19 个实例方法。Windows 通过本地程序使用，浏览器通过 JavaScript 和 WASM 接入。内部 WASM 指针仅供配套 SDK 使用。
 
 | 功能 | Windows x64 | Web SDK |
 | --- | --- | --- |
@@ -30,13 +30,17 @@ The preview shares Web Mercator camera math and a CPU renderer across a Windows 
 | 宿主交互 | 拖动、滚轮、空格复位，失焦取消拖动 | 方向键、+ / -、Home，支持取消挂载与销毁 |
 | EonLociDB Maps | --maps 4326 FILE | addMaps、mapsInfo |
 
-The beta keeps the alpha.6 Windows CLI and TypeScript declarations. Use the portable app on Windows or the matched JS, declarations and WASM in a browser. Test data is synthetic. The viewer accepts one verified EPSG:4326 observation page at a time. Database connections, automatic paging, GPU rendering, 3D and native mobile SDKs are outside this release.
+The beta keeps the beta.1 Windows CLI and TypeScript declarations. Use the portable app on Windows or the matched JS, declarations and WASM in a browser. Test data is synthetic. The viewer accepts one verified EPSG:4326 observation page at a time. Database connections, automatic paging, GPU rendering, 3D and native mobile SDKs are outside this release.
 
-升级时将压缩包解压到新目录，Web 端整体替换配套文件。回退可恢复 [alpha.6](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.6) 原目录。Windows 程序未签名。当前验证限 Windows x64 和 Edge 浏览器，不保证其他平台或任意规模数据的表现。
+万点图层中，确定落在填充点内部的点击可省去拾取掩膜。边缘、低透明度填充、空心点和复杂几何保留像素检查。拾取仍返回最上层可见要素，点击容差不变。见[万点复测方法](BENCHMARK.md)。
+
+A click safely inside a filled point can skip rasterizing the pick mask. Borders, faint fills, hollow symbols and paths still use the original pixel test. Stacking and the pick tolerance are unchanged.
+
+升级时将压缩包解压到新目录，Web 端整体替换配套文件。回退可恢复 [beta.1](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-beta.1) 原目录。Windows 程序未签名。当前验证限 Windows x64 和 Edge 浏览器，不保证其他平台或任意规模数据的表现。
 
 ## Web SDK · TypeScript
 
-本轮完善组件挂载、取消与销毁。可在初始化前传入 `AbortSignal`，在组件卸载时调用 `abort()`。布局变化由 SDK 自动监听，宿主也可调用 `resize()`。详见[示例源码](web/example.ts)和[接入指南](web/README.md)。
+组件支持挂载、取消与销毁。可在初始化前传入 `AbortSignal`，在组件卸载时调用 `abort()`。布局变化由 SDK 自动监听，宿主也可调用 `resize()`。详见[示例源码](web/example.ts)和[接入指南](web/README.md)。
 
 The Web SDK ships as compiled JavaScript with TypeScript declarations. The host may cancel a pending mount or dispose a live map with one AbortSignal. Use one owner per canvas.
 
