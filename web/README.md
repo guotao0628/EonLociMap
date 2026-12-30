@@ -18,7 +18,7 @@ const map = await createMap(document.querySelector('canvas'), bytes, {
 
 Use finite numeric inputs. Longitude precedes latitude. Use zoom 11–16 for the demo or 1–19 for XYZ. The canvas backing size is capped at 4096 pixels per axis. Call destroy on teardown. Each canvas owns its WASM instance. Frame and tile pointers are borrowed only until the next mutating call.
 
-## GeoJSON · v0.1.0-alpha.2
+## GeoJSON · v0.1.0-alpha.3
 
 ```js
 // In a module with canvas and bytes as in the example above:
@@ -42,3 +42,14 @@ Pass a parsed object or a JSON string. The default scene includes park, route an
 输入为 WGS84 经度、纬度，支持 Point、LineString、Polygon（含内环）、Feature 和 FeatureCollection。支持 MultiPoint、MultiLineString、MultiPolygon 和跨 180° 经线的图层定位。大于 2^53−1 的整数 ID 请用字符串。暂不支持 GeometryCollection 和空几何。样式接受 #RRGGBB 或 #RRGGBBAA，线宽和半径范围 0.5–64 像素。每次 Web 命令序列化后限 8 MiB。纯 Point 图层从 128 个要素起启用索引。拾取按显示顺序逆向精判，混合及多部件图层保留逐项判断。
 
 Run `node web/smoke.mjs` after the WASM build for a cross-runtime check.
+
+### 文件校验与迁移 · Input validation
+
+使用包内 dateline.geojson 验证六种几何。跨日期线时，洞和外环保持在同一个世界副本。相差 180° 的边按输入方向绘制，更长的边取跨日期线的短路径。要画宽地块，请在边上增加中间点。
+
+- 多边形环需要至少四个位置，首尾各维相等。渲染使用前两维，按投影后的线段检查退化、相交与包含。洞需严格位于外环内，环之间不得相交、接触或嵌套为多层洞。顺时针和逆时针均可。
+- MultiPolygon 逐面校验，未检查不同面之间的拓扑关系。高度不参与绘制。线在投影后应至少有两个不同的位置。Web 命令中不要传入 NaN 或 Infinity。
+- 一批中任一要素失败时，现有图层、样式、显隐和顺序保持原样。错误索引从 0 开始。超出安全整数范围的 ID 在生成 GeoJSON 时就需写成字符串。旧版可能接受的退化或相接几何需先修复。
+- 更新时将 map.js 和 eonloci_wasm.wasm 一起替换。需要回退时恢复 alpha.2 的配套文件。
+
+Load dateline.geojson to inspect all six supported geometry types. Use string IDs for large integers. Lines must retain at least two distinct projected positions. Rings must close in all dimensions. Simple rings and strictly interior, disjoint holes are required. Each MultiPolygon component is checked separately. An invalid batch leaves existing layers intact. Correct rejected input or restore the matching alpha.2 JS and WASM pair.

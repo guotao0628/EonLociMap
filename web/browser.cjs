@@ -4,6 +4,8 @@ const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const wasm=readFileSync(process.env.MAP_WASM || 'target/wasm32-unknown-unknown/release/eonloci_wasm.wasm')
 const js=readFileSync(process.env.MAP_JS || 'web/map.js')
+const fixture=readFileSync(process.env.MAP_SCENE || 'fixtures/dateline.geojson','utf8')
+const invalid=JSON.parse(readFileSync('fixtures/invalid-geometries.json'))
 async function main(){
   const browser=await chromium.launch({channel:'msedge',headless:true})
   try {
@@ -33,7 +35,7 @@ async function main(){
           writeFileSync(join(dir,name+'.png'),Buffer.from(png,'base64'))
         }
       }
-      const report=await page.evaluate(async()=>{
+      const report=await page.evaluate(async({fixture,invalid})=>{
         const {createMap}=await import('/map.js')
         const bytes=await (await fetch('/map.wasm')).arrayBuffer()
         const c=document.querySelector('canvas')
@@ -63,6 +65,39 @@ async function main(){
         check(c.style.touchAction==='pan-y' && fails(()=>map.listLayers()),'destroy')
         for(let i=0;i<100;i++) (await createMap(c,bytes,{blank:true})).destroy()
         const viewer=await createMap(c,bytes,{blank:true,onPick:h=>hits.push(h?.id)})
+        viewer.addGeoJSON('data','\uFEFF'+fixture)
+        viewer.fitLayer('data')
+        await tick()
+        // This symmetric fixture fits its six degrees of latitude into 536 px.
+        const scale=268/(Math.asinh(Math.tan(3*Math.PI/180))*180/Math.PI)
+        const at=(lon,lat)=>[480+lon*scale,300-Math.asinh(Math.tan(lat*Math.PI/180))*180/Math.PI*scale]
+        const pick=(lon,lat)=>viewer.pick(...at(lon,lat))
+        check(pick(-3,2)?.id==='90071992547409931234','preserve string ID')
+        check(pick(0,2)?.id===0 && pick(0,-2)===null && pick(.75,-2)?.type==='Polygon','crossing ring and hole')
+        check(pick(2,2)?.type==='MultiPoint' && pick(-3,-3)?.type==='MultiLineString' && pick(3,-1.4)?.type==='MultiPolygon','multipart')
+        const pin={type:'Feature',id:'pin',properties:null,geometry:{type:'Point',coordinates:[177,2]}}
+        viewer.addGeoJSON('pin',pin,{fill:'#ff0000'})
+        await tick()
+        const layerList=JSON.stringify(viewer.listLayers())
+        const pixels=c.toDataURL()
+        for(const [name,geometry] of Object.entries(invalid)){
+          const features=[pin,{type:'Feature',geometry}]
+          check(fails(()=>viewer.addGeoJSON('bad',{type:'FeatureCollection',features})),name)
+        }
+        check(fails(()=>viewer.addGeoJSON('bad',{...pin,id:Infinity})),'nonfinite ID')
+        check(fails(()=>viewer.addGeoJSON('bad',{...pin,id:2**53})),'unsafe ID')
+        check(fails(()=>viewer.addGeoJSON('bad','{')),'syntax')
+        check(fails(()=>viewer.moveLayer('pin',2)) && fails(()=>viewer.setStyle('pin',{fill:'#ffffff',width:-1})),'failed changes')
+        await tick()
+        check(c.toDataURL()===pixels && JSON.stringify(viewer.listLayers())===layerList && pick(-3,2)?.id==='pin','atomic failure')
+        viewer.setVisible('pin',false)
+        check(pick(-3,2)?.layer==='data','show lower layer')
+        viewer.setVisible('pin',true)
+        viewer.moveLayer('pin',0)
+        check(pick(-3,2)?.layer==='data','reorder')
+        viewer.removeLayer('pin')
+        viewer.removeLayer('data')
+        viewer.reset()
         const points=Array.from({length:10000},(_,id)=>({
           type:'Feature',id,geometry:{type:'Point',coordinates:[120+(id%100-50)/20,30+(Math.floor(id/100)-50)/20]}
         }))
@@ -92,7 +127,7 @@ async function main(){
         window.hits=hits
         window.viewer=viewer
         return [c.width,c.height]
-      })
+      },{fixture,invalid})
       assert.deepEqual(report,[960,600])
       if(process.env.MAP_EVIDENCE) require('node:fs').writeFileSync(
         require('node:path').join(process.env.MAP_EVIDENCE,'edge-dpr'+dpr+'.png'),

@@ -1,0 +1,16 @@
+{
+  "outside-hole": {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[10,2],[11,2],[11,3],[10,3],[10,2]]]},
+  "crossing-hole": {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[2,3],[10,3],[10,5],[2,5],[2,3]]]},
+  "overlapping-holes": {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[1,1],[4,1],[4,4],[1,4],[1,1]],[[3,3],[6,3],[6,6],[3,6],[3,3]]]},
+  "nested-holes": {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8],[0,0]],[[1,1],[6,1],[6,6],[1,6],[1,1]],[[2,2],[3,2],[3,3],[2,3],[2,2]]]},
+  "self-crossing": {"type":"Polygon","coordinates":[[[0,0],[6,6],[0,6],[5,0],[0,0]]]},
+  "collinear": {"type":"Polygon","coordinates":[[[1,0],[2,0],[3,0],[1,0]]]},
+  "broken-height": {"type":"Polygon","coordinates":[[[0,0,1],[1,0,1],[0,1,1],[0,0,2]]]},
+  "collapsed-line": {"type":"LineString","coordinates":[[0,1],[0,1]]},
+  "empty-part": {"type":"MultiLineString","coordinates":[[[0,0],[1,1]],[]]},
+  "bad-coordinate": {"type":"MultiPoint","coordinates":[[0,0],[181,50]]},
+  "open-ring": {"type":"Polygon","coordinates":[[[0,0],[8,0],[8,8],[0,8]]]},
+  "bad-multi": {"type":"MultiPolygon","coordinates":[[[[0,0],[8,0],[8,8],[0,8],[0,0]]],[[[1,0],[2,0],[3,0],[1,0]]]]},
+  "missing-geometry": null,
+  "world-winding": {"type":"Polygon","coordinates":[[[0,0],[120,1],[-120,1],[0,0]]]}
+}

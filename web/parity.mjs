@@ -1,4 +1,5 @@
 // Compare the release executable's offscreen frame and the WASM frame.
+import {verifyGeoJSON} from './geojson.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -44,3 +45,4 @@ const pixel=(buf,x,y)=>buf.subarray((y*w+x)*4,(y*w+x+1)*4)
 for(const [x,y] of [[445,366],[180,426],[750,182],[480,300],[0,0]])
   assert.deepEqual(pixel(native,x,y),pixel(web,x,y))
 assert.ok(changed<=w*h*0.005 && sum/native.length<0.05,'Raster mismatch exceeds edge tolerance')
+verifyGeoJSON(exe,m,call)

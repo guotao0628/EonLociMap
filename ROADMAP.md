@@ -1,11 +1,12 @@
 # EonLociMap · 开发路线
 
-## 当前预览 · v0.1.0-alpha.2
+## 当前预览 · v0.1.0-alpha.3
 
 - Windows x64 和 WebAssembly 共用 Rust 视图及 CPU 绘制代码。
 - 在离线合成街区拖动、缩放、切换图层并点选站点。用同一份 [GeoJSON](fixtures/river.geojson) 比较两个平台的结果。
 - 载入本地点线面、多部件及带洞面，支持图层样式、排序、拾取和跨日期线定位。浏览器端可接入 XYZ。
 
+- 使用[日期线样例](fixtures/dateline.geojson)核对六种几何、带洞面和字符串 ID。非法批次不改变已加载图层。
 - 纯点图层采用有序索引缩小绘制与拾取范围，分批解析 GeoJSON 要素。见 [万点测试](BENCHMARK.md)。
 
 ## 二三维一体化前端底层库 · 规划

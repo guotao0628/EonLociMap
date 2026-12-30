@@ -101,8 +101,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                             String::from("EonLociMap")
                         } else {
                             format!(
-                                "EonLociMap | {} #{} | {}",
-                                hit["type"], hit["index"], hit["properties"]
+                                "EonLociMap | {} #{} | id={} | {}",
+                                hit["type"], hit["index"], hit["id"], hit["properties"]
                             )
                         };
                         let title: Vec<u16> = label
@@ -165,7 +165,18 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 PostQuitMessage(0);
                 return 0;
             }
-            WM_SIZE => {}
+            WM_SIZE if w > 0 && h > 0 => APP.with_borrow_mut(|a| {
+                // Update the reset target without moving a manually navigated map.
+                if let Some(scene) = a.scene.as_mut()
+                    && scene.local
+                    && let Ok(home) = scene.layers.fit("file", w as u32, h as u32)
+                {
+                    if a.view.pixel() == scene.home.pixel() && a.view.zoom() == scene.home.zoom() {
+                        a.view = home;
+                    }
+                    scene.home = home;
+                }
+            }),
             _ => return DefWindowProcW(hwnd, msg, wp, lp),
         }
         InvalidateRect(hwnd, null_mut(), 0);
@@ -262,6 +273,50 @@ fn native_window_input() {
         SendMessageW(h, WM_KEYDOWN, 32, 0);
         assert_eq!(initial, APP.with_borrow(|a| a.view.pixel()));
         assert!(click().contains("观景桥"));
+        // Switch to a local layer and exercise the same resize, reset and title path.
+        let mut layers = Layers::default();
+        layers
+            .load(
+                "file",
+                include_str!("../../../fixtures/dateline.geojson"),
+                &Default::default(),
+            )
+            .unwrap();
+        let home = layers.fit("file", 960, 600).unwrap();
+        APP.with_borrow_mut(|a| {
+            a.view = home;
+            a.scene = Some(Scene {
+                layers,
+                home,
+                local: true,
+            });
+        });
+        SendMessageW(h, WM_SIZE, 0, 0);
+        let v = APP.with_borrow(|a| a.view);
+        let expected = APP.with_borrow(|a| {
+            a.scene
+                .as_ref()
+                .unwrap()
+                .layers
+                .fit("file", rect.right as u32, rect.bottom as u32)
+                .unwrap()
+        });
+        assert_eq!(v.zoom(), expected.zoom());
+        let (dx, dy) = v.project(177., 2.);
+        let pt = coords(
+            rect.right / 2 + dx.round() as i32,
+            rect.bottom / 2 + dy.round() as i32,
+        );
+        SendMessageW(h, WM_LBUTTONDOWN, 1, pt);
+        SendMessageW(h, WM_LBUTTONUP, 0, pt);
+        let mut title = [0u16; 256];
+        let n = GetWindowTextW(h, title.as_mut_ptr(), 256);
+        assert!(String::from_utf16_lossy(&title[..n as usize]).contains("90071992547409931234"));
+        APP.with_borrow_mut(|a| a.view.pan(42., 0.));
+        SendMessageW(h, WM_SIZE, 0, 0);
+        assert_ne!(APP.with_borrow(|a| a.view.pixel()), v.pixel());
+        SendMessageW(h, WM_KEYDOWN, 32, 0);
+        assert_eq!(APP.with_borrow(|a| a.view.pixel()), v.pixel());
         assert_ne!(DestroyWindow(h), 0);
     }
 }

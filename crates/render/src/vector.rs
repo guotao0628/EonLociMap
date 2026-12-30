@@ -1,4 +1,5 @@
 //! Small local GeoJSON layers. Rendering and picking use the same paths.
+mod polygon;
 use super::*;
 use serde_json::{Value as V, json};
 type Pos = (f64, f64);
@@ -65,7 +66,10 @@ impl Feature {
             Geometry::Paths(
                 items
                     .iter()
-                    .map(|item| Part::new(single, item))
+                    .enumerate()
+                    .map(|(i, item)| {
+                        Part::new(single, item).map_err(|err| format!("part {i}: {err}"))
+                    })
                     .collect::<Result<Vec<_>>>()?,
             )
         } else {
@@ -145,30 +149,54 @@ impl Part {
         let mut rings = match kind {
             "Point" => vec![vec![pos(c)?]],
             "LineString" => vec![line(c)?],
-            "Polygon" => {
-                let rings = array(c)?.iter().map(line).collect::<Result<Vec<_>>>()?;
-                if rings.is_empty() || rings.iter().any(|r| r.len() < 4 || r.first() != r.last()) {
-                    return Err(
-                        "polygon rings must be closed and have at least four positions".into(),
-                    );
-                }
-                rings
-            }
+            "Polygon" => polygon::parse(c)?,
             _ => return Err(format!("unsupported geometry: {kind}")),
         };
         let mut lo = (f64::INFINITY, f64::INFINITY);
         let mut hi = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-        let anchor = View::new(rings[0][0].0, rings[0][0].1, 1.).pixel().0;
-        for ring in &mut rings {
-            let mut last = anchor;
-            for pos in ring {
-                let (x, y) = View::new(pos.0, pos.1, 1.).pixel();
-                let x = x + 512. * ((last - x) / 512.).round();
-                last = x;
-                lo = (lo.0.min(x), lo.1.min(y));
-                hi = (hi.0.max(x), hi.1.max(y));
-                *pos = (x, y);
+        let mut shell_center = 0.;
+        for (i, ring) in rings.iter_mut().enumerate() {
+            let mut last = ring[0].0;
+            let mut offset = 0.;
+            let (mut west, mut east) = (f64::INFINITY, f64::NEG_INFINITY);
+            for pt in ring.iter_mut() {
+                let (lon, lat) = *pt;
+                // Keep the input direction for exactly half a world and preserve +180.
+                if lon - last > 180. {
+                    offset -= 512.;
+                }
+                if lon - last < -180. {
+                    offset += 512.;
+                }
+                last = lon;
+                let x = (lon / 360. + 0.5) * 512. + offset;
+                let y = View::new(lon, lat, 1.).pixel().1;
+                west = west.min(x);
+                east = east.max(x);
+                lo.1 = lo.1.min(y);
+                hi.1 = hi.1.max(y);
+                *pt = (x, y);
             }
+            ring.dedup();
+            if kind == "LineString" && ring.len() < 2 {
+                return Err("line collapses to a single projected point".into());
+            }
+            let center = (west + east) * 0.5;
+            if i == 0 {
+                shell_center = center;
+            }
+            // A hole may start on the far side of a wide shell or at the dateline.
+            let shift = 512. * ((shell_center - center) / 512.).round();
+            if shift != 0. {
+                for pt in ring {
+                    pt.0 += shift;
+                }
+            }
+            lo.0 = lo.0.min(west + shift);
+            hi.0 = hi.0.max(east + shift);
+        }
+        if kind == "Polygon" {
+            polygon::validate(&rings)?;
         }
         if hi.0 - lo.0 > 512. {
             return Err("path winds around the world".into());
@@ -413,6 +441,7 @@ impl Layers {
             return Err("empty or duplicate layer name".into());
         }
         // Borrow slices of the input instead of retaining every JSON object.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let fields: BTreeMap<String, &RawValue> =
             serde_json::from_str(text).map_err(|e| e.to_string())?;
         if fields

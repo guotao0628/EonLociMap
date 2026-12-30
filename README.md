@@ -10,7 +10,7 @@ The current preview supports 2D on Windows and the web. 3D views and native mobi
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-**[v0.1.0-alpha.2 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.2)**
+**[v0.1.0-alpha.3 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.3)**
 
 Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
 
@@ -26,6 +26,12 @@ The preview shares Web Mercator camera math and a CPU renderer across a Windows 
 cargo run --locked --release -p eonloci-map
 cargo run --locked --release -p eonloci-map -- fixtures/river.geojson
 ```
+
+## GeoJSON 图层校验
+
+在 Windows 上用 `eonloci-map.exe dateline.geojson` 打开包内的[跨日期线样例](fixtures/dateline.geojson)，或在官网选择该文件。六个要素分别演示点、线、带洞面及三类多部件。点击西站查看长字符串 ID，点击地块中间的洞应为空。详见 [输入限制与升级说明](web/README.md)。
+
+Run `node web/parity.mjs` after both builds. It compares the demo, exercises 13 positions across the dateline and verifies that both targets reject the same 14 invalid batches.
 
 ## Build & test
 

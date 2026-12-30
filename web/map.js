@@ -14,9 +14,14 @@ export async function createMap(canvas, bytes, options = {}) {
   const [lon,lat] = options.center ?? [120,30]
   const initialZoom = options.zoom ?? 12
   finite(lon,lat,initialZoom)
+  function geoValue(key,value) {
+    // JSON.stringify silently turns non-finite IDs and coordinates into null.
+    if (typeof value==='number' && !Number.isFinite(value)) throw new TypeError('Expected finite GeoJSON numbers')
+    return value
+  }
   function call(...args) {
     alive()
-    const data = encoder.encode(JSON.stringify(args))
+    const data = encoder.encode(JSON.stringify(args,args[0]==='add'?geoValue:undefined))
     if (data.length > 8*1024*1024) throw new Error('8 MiB limit')
     const addr = m.input(data.length)
     new Uint8Array(m.memory.buffer,addr,data.length).set(data)
@@ -126,7 +131,11 @@ export async function createMap(canvas, bytes, options = {}) {
   observer.observe(canvas)
   reset()
   return {reset,zoom,pick,
-    addGeoJSON(name,data,style) { change('add',name,typeof data==='string'?JSON.parse(data):data,style) },
+    addGeoJSON(name,data,style) {
+      alive()
+      if(typeof data==='string')data=JSON.parse(data.replace(/^\uFEFF/,''))
+      change('add',name,data,style)
+    },
     listLayers:()=>call('list'),
     setVisible:(name,b)=>change('visible',name,b),
     setStyle:(name,s)=>change('style',name,s),
