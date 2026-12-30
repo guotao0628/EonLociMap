@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.0-beta.1 · 二维综合回归
+
+- 保留 alpha.6 的命令行参数和 Web 类型声明，覆盖离线街区、万点拾取、GeoJSON、XYZ、宿主生命周期和 Maps 观测页。
+- Windows 的数字键、空格、R 与 Tab 每次按下只处理一次。焦点丢失或系统取消操作时结束拖动并释放鼠标捕获。
+- Web 尊重宿主已取消的键盘、滚轮和按下事件。暂停瓦片时调用 refreshXYZ() 仍保持暂停。配套观测页示例的 Home 和复位按钮定位到观测点。
+- 建议整体更新 SDK。回退时恢复 alpha.6 目录。仅供二维开发测试，Windows 便携包未签名。
+
+The Windows viewer ignores repeated shortcut messages and ends dragging on focus loss. The Web SDK respects input already handled by the host and keeps paused tiles paused during a refresh. The Maps sample restores its fitted view on Home. Existing SDK declarations and CLI options are unchanged.
+
 ## v0.1.0-alpha.6 · EonLociDB Maps 观测页
 
 - Windows 增加 `--maps 4326 FILE` 和可选的 `--maps-pick LON LAT`。Web 增加 addMaps、mapsInfo 及 MapsInfo 类型。支持明确坐标参考的二维点，保留版本、截断标志、ID 和属性。普通 GeoJSON 入口保持可用。

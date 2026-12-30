@@ -86,6 +86,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     a.start = a.drag
                 })
             }
+            WM_CANCELMODE | WM_KILLFOCUS => {
+                APP.with_borrow_mut(|a| {
+                    a.start = None;
+                    a.drag = None;
+                });
+                // Releasing capture may synchronously dispatch WM_CAPTURECHANGED.
+                if GetCapture() == hwnd {
+                    ReleaseCapture();
+                }
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            }
             WM_CAPTURECHANGED | WM_LBUTTONUP => {
                 APP.with_borrow_mut(|a| {
                     a.drag = None;
@@ -168,6 +179,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     )
                 })
             }
+            // Bit 30 marks auto-repeat. These shortcuts are one action per press.
+            WM_KEYDOWN if lp & (1 << 30) != 0 && matches!(wp, 9 | 32 | 49..=51 | 82) => return 0,
             WM_KEYDOWN if wp == 32 => {
                 APP.with_borrow_mut(|a| a.view = a.scene.as_ref().unwrap().home)
             }
@@ -293,6 +306,14 @@ fn native_window_input() {
         assert!(click().contains("观景桥"));
         SendMessageW(h, WM_KEYDOWN, 51, 0);
         assert!(click().contains("LineString"));
+        // Holding a toggle must not alternate visibility on keyboard repeat.
+        SendMessageW(h, WM_KEYDOWN, 51, 1 << 30);
+        assert!(click().contains("LineString"), "repeated toggle");
+        SendMessageW(h, WM_KEYDOWN, 49, 0);
+        SendMessageW(h, WM_KEYDOWN, 50, 0);
+        assert_eq!(click(), "EonLociMap");
+        SendMessageW(h, WM_KEYDOWN, 49, 0);
+        SendMessageW(h, WM_KEYDOWN, 50, 0);
         SendMessageW(h, WM_KEYDOWN, 51, 0);
         let initial = APP.with_borrow(|a| a.view.pixel());
         SendMessageW(h, WM_LBUTTONDOWN, 1, pt);
@@ -308,6 +329,14 @@ fn native_window_input() {
         SendMessageW(h, WM_KEYDOWN, 32, 0);
         assert_eq!(initial, APP.with_borrow(|a| a.view.pixel()));
         assert!(click().contains("观景桥"));
+        for msg in [WM_CANCELMODE, WM_KILLFOCUS] {
+            SendMessageW(h, WM_LBUTTONDOWN, 1, pt);
+            SendMessageW(h, msg, 0, 0);
+            SendMessageW(h, WM_MOUSEMOVE, 1, coords(x + 64, y));
+            assert_eq!(APP.with_borrow(|a| a.view.pixel()), initial);
+            assert!(APP.with_borrow(|a| a.start.is_none() && a.drag.is_none()));
+            assert_ne!(GetCapture(), h);
+        }
         // Switch to a local layer and exercise the same resize, reset and title path.
         let mut layers = Layers::default();
         layers
@@ -383,6 +412,56 @@ fn native_window_input() {
                 && caption.contains("90071992547409931234")
         );
         assert!(!caption.contains("rain_mm"));
+        // R and Tab invalidate the XYZ cache once per press, including
+        // when the previous frame still has pending local files.
+        let mut raster = Raster::new(
+            vec![
+                "missing-a/{z}/{x}/{y}.png".into(),
+                "missing-b/{z}/{x}/{y}.png".into(),
+            ],
+            Limits::default(),
+        )
+        .unwrap();
+        let home = View::new(0., 0., 1.);
+        let mut target = Pixmap::new(96, 96).unwrap();
+        raster.paint(&mut target, home);
+        APP.with_borrow_mut(|a| {
+            a.view = home;
+            a.scene = Some(Scene {
+                home,
+                local: false,
+                layers: Layers::default(),
+                raster: Some(raster),
+            });
+        });
+        let started = || {
+            APP.with_borrow(|a| {
+                a.scene
+                    .as_ref()
+                    .unwrap()
+                    .raster
+                    .as_ref()
+                    .unwrap()
+                    .stats()
+                    .started
+            })
+        };
+        for key in [82, 9] {
+            assert_eq!(started(), 4);
+            SendMessageW(h, WM_KEYDOWN, key, 1 << 30);
+            assert_eq!(started(), 4);
+            SendMessageW(h, WM_KEYDOWN, key, 0);
+            assert_eq!(started(), 0);
+            APP.with_borrow_mut(|a| {
+                a.scene
+                    .as_mut()
+                    .unwrap()
+                    .raster
+                    .as_mut()
+                    .unwrap()
+                    .paint(&mut target, home)
+            });
+        }
         assert_ne!(DestroyWindow(h), 0);
     }
 }

@@ -80,7 +80,19 @@ button('tiles').onclick=()=>{
 }
 button('maps').onclick=()=>{tiles=false;observations=true;void mount()}
 button('district').onclick=()=>{tiles=false;observations=false;void mount()}
-button('reset').onclick=()=>observations?map?.fitLayer('rain'):map?.reset()
+function resetView(){
+  if(!map)return
+  if(observations && map.mapsInfo('rain')?.count){
+    if(canvas.clientWidth && canvas.clientHeight)map.fitLayer('rain')
+  }else map.reset()
+}
+button('reset').onclick=resetView
+canvas.addEventListener('keydown',event=>{
+  if(!map||!observations||event.key!=='Home'||event.defaultPrevented||
+      event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return
+  event.preventDefault()
+  resetView()
+})
 addEventListener('pagehide',e=>{if(!e.persisted)unmount()})
 addEventListener('pageshow',e=>{if(e.persisted)map?.resize()})
 void mount()

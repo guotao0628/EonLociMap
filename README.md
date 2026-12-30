@@ -10,13 +10,29 @@ EonLociMap is an open-source mapping library. The Windows x64 and Web previews s
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-**[v0.1.0-alpha.6 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.6)**
+**[v0.1.0-beta.1 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-beta.1)**
 
 Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
 
 当前源码支持本地 GeoJSON 点、线、面图层、样式与属性拾取。[更新日志](CHANGELOG.md) · 拖动滨河街区、以光标为中心缩放，查看五个模拟站点。示例为合成数据，不表示真实地点。默认不访问地图服务。
 
 The preview shares Web Mercator camera math and a CPU renderer across a Windows window and a browser canvas. The web adapter also accepts XYZ tiles. The offline scene is finite. Reset the view if you pan outside it. Click a feature to inspect its attributes. No GPU backend or published npm package yet.
+
+## v0.1.0-beta.1 · 二维功能范围 / 2D feature scope
+
+本版冻结 Windows x64 便携程序和 Web SDK 的首版功能范围，沿用 alpha.6 的命令行参数和 [TypeScript 声明](web/map.d.ts)。Web 接口包括 createMap 和 19 个实例方法。Windows 通过本地程序使用，浏览器通过 JavaScript 和 WASM 接入。内部 WASM 指针仅供配套 SDK 使用。
+
+| 功能 | Windows x64 | Web SDK |
+| --- | --- | --- |
+| 二维视图、CPU 绘制、万点拾取 | 本地窗口、离屏自检 | Canvas、CSS 像素坐标 |
+| GeoJSON | 本地文件，数字键切换图层 | 六类几何、样式、顺序、显隐和拾取 |
+| XYZ | 本地或 HTTP(S) PNG，R 刷新，Tab 切源 | URL 模板、缓存统计、暂停与恢复 |
+| 宿主交互 | 拖动、滚轮、空格复位，失焦取消拖动 | 方向键、+ / -、Home，支持取消挂载与销毁 |
+| EonLociDB Maps | --maps 4326 FILE | addMaps、mapsInfo |
+
+The beta keeps the alpha.6 Windows CLI and TypeScript declarations. Use the portable app on Windows or the matched JS, declarations and WASM in a browser. Test data is synthetic. The viewer accepts one verified EPSG:4326 observation page at a time. Database connections, automatic paging, GPU rendering, 3D and native mobile SDKs are outside this release.
+
+升级时将压缩包解压到新目录，Web 端整体替换配套文件。回退可恢复 [alpha.6](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.6) 原目录。Windows 程序未签名。当前验证限 Windows x64 和 Edge 浏览器，不保证其他平台或任意规模数据的表现。
 
 ## Web SDK · TypeScript
 

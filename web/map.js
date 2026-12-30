@@ -159,15 +159,19 @@ function mount(canvas, ctx, m, options) {
         for (const id of entries.keys())
             release(id);
     }
-    function setXYZ(template) {
-        const next = validTemplate(template);
+    function resetTiles() {
         generation++;
         disposeTiles();
         call('tileReset');
+        schedule();
+    }
+    function setXYZ(template) {
+        // Validate before retiring the old source. A refresh keeps the pause state.
+        const next = validTemplate(template);
+        resetTiles();
         xyz = next;
         if (xyz)
             blank = false;
-        schedule();
     }
     function requestTile([id, z, x, y]) {
         const url = xyz.replaceAll('{z}', String(z)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y));
@@ -380,7 +384,7 @@ function mount(canvas, ctx, m, options) {
             canvas.releasePointerCapture(id);
     }
     function pointerDown(e) {
-        if (!e.isPrimary || e.button !== 0 || drag || !point(e, viewport()))
+        if (e.defaultPrevented || !e.isPrimary || e.button !== 0 || drag || !point(e, viewport()))
             return;
         try {
             canvas.setPointerCapture(e.pointerId);
@@ -416,6 +420,8 @@ function mount(canvas, ctx, m, options) {
             options.onPick?.(pick(p.x, p.y));
     }
     function wheel(e) {
+        if (e.defaultPrevented)
+            return;
         const v = viewport(), p = point(e, v);
         if (!p || !e.deltaY)
             return;
@@ -423,7 +429,7 @@ function mount(canvas, ctx, m, options) {
         zoom(-Math.sign(e.deltaY) * .25, p.x - v.width / 2, p.y - v.height / 2);
     }
     function keyDown(e) {
-        if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing)
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing)
             return;
         const { w, h, sx, sy } = viewport();
         if (!w || !h)
@@ -489,7 +495,7 @@ function mount(canvas, ctx, m, options) {
     }
     return {
         reset, zoom, pick, setXYZ, resize: schedule, destroy,
-        refreshXYZ: () => setXYZ(xyz),
+        refreshXYZ: resetTiles,
         tileStats: () => call('tileStats'),
         addGeoJSON(name, data, style) {
             if (typeof data === 'string')

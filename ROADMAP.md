@@ -1,6 +1,8 @@
 # EonLociMap · 开发路线
 
-## 当前预览 · v0.1.0-alpha.6
+## 当前预览 · v0.1.0-beta.1
+
+首版范围为 Windows x64 与 Web 二维地图，详见[功能与平台说明](README.md)。Beta 阶段保持 alpha.6 的公开参数和类型声明，集中修复回归。
 
 - Windows x64 和 WebAssembly 共用 Rust 视图及 CPU 绘制代码。
 - Windows 和 Web 导入单页 EonLociDB Maps 观测点，保留版本、截断标志、字符串 ID 与属性。查询和分页由宿主处理。

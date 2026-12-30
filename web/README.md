@@ -18,6 +18,16 @@ const map = await createMap(document.querySelector('canvas'), bytes, {
 
 Use finite numeric inputs. Longitude precedes latitude. Use zoom 11–16 for the demo or 1–19 for XYZ. The canvas backing size is capped at 4096 pixels per axis. Call destroy on teardown. Each canvas owns its WASM instance. Frame and tile pointers are borrowed only until the next mutating call.
 
+## v0.1.0-beta.1 · 键盘与恢复 / Input and recovery
+
+沿用 alpha.6 的 createMap 和 19 个 MapView 方法。为 canvas 设置 tabindex="0" 并提供明确的 CSS 宽高。聚焦后使用方向键平移、+ / - 缩放和 Home 复位。SDK 的 reset() 恢复创建地图时的初始视图，fitLayer() 不会改写该视图。包内观测页示例自行处理 Home，重新定位本页站点。
+
+- 宿主先调用 preventDefault() 时，地图跳过对应的键盘、滚轮和按下事件。Tab 保留给页面焦点导航。
+- setBlank(true) 后调用 refreshXYZ() 会释放旧瓦片，保持暂停。使用 setBlank(false) 恢复请求。显式设置非空新图源会退出暂停。
+- 输入校验失败后，保留可用图层，修正数据再试。更新和回退均应成套更换 map.js、map.d.ts、eonloci_wasm.wasm 和示例。回退目标为 alpha.6。
+
+Focus the canvas before using arrows, +, - or Home. reset() returns to the original view. The included Maps example refits its own layer on Home. Host code can cancel keyboard, wheel and pointer-down events before the SDK sees them. Refreshing while blank clears the tile cache and leaves requests paused until resumed. Update or restore the entire Web SDK together.
+
 ## EonLociDB Maps · v0.1.0-alpha.6
 
 ```ts
