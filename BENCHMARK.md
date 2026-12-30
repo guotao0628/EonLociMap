@@ -10,6 +10,12 @@ Run the commands in [README](README.md) on Windows x64 with a release build. The
 - 原生端用与应用相同的 Layers::paint 和 Layers::pick。为保证新旧版比较一致，原生计时每帧都新建透明 Pixmap，不含窗口展示。WASM 由 Node.js 驱动，调用 overlay，包含透明通道转换；拾取包含 JSON 命令往返。两端均不含网络、DOM 和显示器合成。
 - Windows 统计进程峰值工作集，WASM 统计实例线性内存高水位，不含 JS 堆。两种指标分别做版本内对比，不应横向等同。
 
+## v0.1.1 与 v0.1.0
+
+沿用下方 20 组交替测试。固定尺寸平移脚本每 20 帧往返一次，适用于复测重复视图。另以 960 × 600 每帧移动 (3, 0.125) 像素，预热 60 帧后比较 1,200 个连续新视图。对照不同尺寸时，按 960 × 600、961 × 601、640 × 360 循环，每种尺寸连续绘制 20 帧。对照每一帧 RGBA，分别记录耗时与 WASM 线性内存。Windows 同输入另测 60 组独立进程，合并 80 组报告峰值工作集的中位数、P95 和最大值。
+
+The fixed-size benchmark revisits camera positions every 20 frames. Report it separately from 1,200 previously unseen views and 1,200 frames alternating sizes. Compare each frame with the previous release and keep the same sample order, including slow runs. Use 80 fresh processes per Windows build for working-set peaks. These measurements cover the supplied scene and hardware only.
+
 ## v0.1.0 与 beta.2
 
 分别使用两个标签的源码和对应 Web SDK，保持工具链、画布与输入相同。每版运行 20 个独立进程，轮流交换两版的先后顺序。保留全部轮次，逐轮对照输入和输出图像摘要，合并帧耗时后计算 P50、P95 和 P99。比较 Windows 进程的峰值工作集时同时记录中位数和最大值。另在同一个实例中持续绘制，检查预热后的内存走势。

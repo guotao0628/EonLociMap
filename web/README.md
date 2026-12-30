@@ -18,17 +18,23 @@ const map = await createMap(document.querySelector('canvas'), bytes, {
 
 Use finite numeric inputs. Longitude precedes latitude. Use zoom 11–16 for the demo or 1–19 for XYZ. The canvas backing size is capped at 4096 pixels per axis. Call destroy on teardown. Each canvas owns its WASM instance. Frame and tile pointers are borrowed only until the next mutating call.
 
-## v0.1.0 · 拾取与输入恢复 / Picking and input recovery
+## v0.1.1 · 重复绘制 / Redrawing an overlay
+
+相同尺寸下，视图精确重现时可复用稀疏的矢量叠加层。每个实例至多保留 16 帧，每帧至多保存 2,048 个 64 字节像素块及位置。画布尺寸或图层数据、顺序、样式、显隐变化时清空相关缓存。XYZ 请求、底图与拾取继续按当前状态执行。
+
+Each instance retains up to 16 sparse overlays, with at most 2,048 blocks of 64 pixel bytes plus offsets per frame. A different size or a layer edit invalidates the cache. New views render normally. Tile requests, basemaps and picks are independent.
+
+## v0.1.1 · 拾取与输入恢复 / Picking and input recovery
 
 点选使用画布内容区的 CSS 像素坐标。点击落在填充点内部时可省去绘制拾取掩膜。空心点和边缘仍按像素判断。切换显隐、样式或移除图层后，下一次 pick 使用新状态。
 
 Use CSS pixels relative to the canvas content box. Hits inside filled points can skip the mask. Borders and hollow symbols still use raster coverage. Visibility and style updates apply to the next pick.
 
-沿用 beta.2 的 createMap 和 19 个 MapView 方法。为 canvas 设置 tabindex="0" 并提供明确的 CSS 宽高。聚焦后使用方向键平移、+ / - 缩放和 Home 复位。SDK 的 reset() 恢复创建地图时的初始视图，fitLayer() 不会改写该视图。包内观测页示例自行处理 Home，重新定位本页站点。
+沿用 v0.1.0 的 createMap 和 19 个 MapView 方法。为 canvas 设置 tabindex="0" 并提供明确的 CSS 宽高。聚焦后使用方向键平移、+ / - 缩放和 Home 复位。SDK 的 reset() 恢复创建地图时的初始视图，fitLayer() 不会改写该视图。包内观测页示例自行处理 Home，重新定位本页站点。
 
 - 宿主先调用 preventDefault() 时，地图跳过对应的键盘、滚轮和按下事件。Tab 保留给页面焦点导航。
 - setBlank(true) 后调用 refreshXYZ() 会释放旧瓦片，保持暂停。使用 setBlank(false) 恢复请求。显式设置非空新图源会退出暂停。
-- 输入校验失败后，保留可用图层，修正数据再试。更新和回退均应成套更换 map.js、map.d.ts、eonloci_wasm.wasm 和示例。回退目标为 beta.2。
+- 输入校验失败后，保留可用图层，修正数据再试。更新和回退均应成套更换 map.js、map.d.ts、eonloci_wasm.wasm 和示例。回退目标为 v0.1.0。
 
 Focus the canvas before using arrows, +, - or Home. reset() returns to the original view. The included Maps example refits its own layer on Home. Host code can cancel keyboard, wheel and pointer-down events before the SDK sees them. Refreshing while blank clears the tile cache and leaves requests paused until resumed. Update or restore the entire Web SDK together.
 
@@ -153,4 +159,4 @@ tileStats() 中 active、queued、ready、failed 分别为当前活动、排队�
 
 Each map owns its cache. Visible requests share a canonical tile ID across world copies. The defaults above bound concurrent loads, decoded pixels and entry count. Only cold entries are evicted. A cached ancestor may fill in while a child loads. After a terminal failure, call refreshXYZ() to retry. Switching templates preserves vector layers. Supply authorized endpoints and required attribution. The embedded four-tile example uses only zoom 1.
 
-Use the matching map.js and WASM build together. To roll back to beta.2, restore the complete previous SDK directory.
+Use the matching map.js and WASM build together. To roll back to v0.1.0, restore the complete previous SDK directory.

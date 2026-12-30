@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1 · 属性存储和重复绘制
+
+- 图层使用连续存储保存 GeoJSON 属性，保留空对象、空值、嵌套数据、字符串 ID 和拾取返回格式。
+- Web SDK 在相同尺寸下复用近期重复视图的稀疏叠加层。更新图层或尺寸后重新绘制。密集图层超出缓存上限时完整绘制。
+- 沿用 v0.1.0 的 Windows 参数、Web 类型声明与功能范围。Windows x64 便携程序未签名。回退时恢复完整的 v0.1.0 目录。
+
+Compact attribute storage and bounded reuse of sparse Web overlays for recurring views. CLI and SDK interfaces are unchanged. Keep the previous release folder for rollback.
+
 ## v0.1.0 · Windows x64 与 Web SDK
 
 - 首个正式版支持二维 CPU 绘制、GeoJSON 图层和拾取、XYZ 瓦片、Web 宿主生命周期及单页 EonLociDB Maps 导入。

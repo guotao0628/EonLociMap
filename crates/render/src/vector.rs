@@ -11,10 +11,13 @@ enum Geometry {
     Point(Pos),
     Paths(Vec<Part>),
 }
+// Attributes are immutable once loaded. A contiguous slice avoids keeping
+// a tree node per small object. Null remains distinct from an empty object.
+type Fields = Box<[(String, V)]>;
 struct Feature {
     kind: &'static str,
     geometry: Geometry,
-    props: V,
+    props: Option<Fields>,
     id: V,
 }
 fn array(v: &V) -> Result<&Vec<V>> {
@@ -96,7 +99,9 @@ impl Feature {
         Ok(Self {
             kind,
             geometry,
-            props: f["properties"].clone(),
+            props: f["properties"]
+                .as_object()
+                .map(|fields| fields.iter().map(|(k, v)| (k.clone(), v.clone())).collect()),
             id: f["id"].clone(),
         })
     }
@@ -107,8 +112,16 @@ impl Feature {
         Ok(Self {
             kind,
             geometry,
-            props: row.get_mut("properties").map_or(V::Null, V::take),
+            props: match row.get_mut("properties").map(V::take) {
+                Some(V::Object(fields)) => Some(fields.into_iter().collect()),
+                _ => None,
+            },
             id: row.get_mut("id").map_or(V::Null, V::take),
+        })
+    }
+    fn properties(&self) -> V {
+        self.props.as_ref().map_or(V::Null, |fields| {
+            V::Object(fields.iter().cloned().collect())
         })
     }
     fn paint(&self, p: &mut Pixmap, v: View, origin: Pos, s: &Style) {
@@ -631,7 +644,9 @@ impl Layers {
                         continue;
                     }
                 }
-                return json!({"layer":l.name,"index":i,"id":f.id,"type":f.kind,"properties":f.props});
+                let mut hit = json!({"layer":l.name,"index":i,"id":f.id,"type":f.kind});
+                hit["properties"] = f.properties();
+                return hit;
             }
         }
         V::Null
@@ -835,6 +850,9 @@ mod tests {
         for mut row in [
             json!({}),
             json!({"id":0,"properties":null}),
+            json!({"id":1,"properties":{}}),
+            json!({"id":2,"properties":{"":true}}),
+            json!({"id":"a","properties":{"items":[null,false,3],"标记":"水","nested":{"a":1}}}),
             json!({"id":"9007199254740993","properties":{"label":"山","a":[null,{"v":0}]}}),
         ] {
             row["type"] = json!("Feature");
@@ -846,7 +864,15 @@ mod tests {
             streamed.load("f", &data.to_string(), &V::Null).unwrap();
             let hit = streamed.pick(view, 0., 0.);
             assert!(!hit.is_null());
+            assert_eq!(hit["properties"], data["features"][0]["properties"]);
+            assert_eq!(hit["id"], data["features"][0]["id"]);
             assert_eq!(hit, borrowed.pick(view, 0., 0.));
+            let mut detached = hit;
+            detached["properties"] = json!({"edited":true});
+            assert_eq!(
+                streamed.pick(view, 0., 0.)["properties"],
+                data["features"][0]["properties"]
+            );
         }
     }
     #[test]

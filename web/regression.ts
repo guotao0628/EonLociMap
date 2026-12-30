@@ -185,9 +185,43 @@ async function redrawAfterResize(bytes:ArrayBuffer){
   }
 }
 
+async function repeatedOverlay(bytes:ArrayBuffer){
+  const view=await createMap(canvas,bytes,{blank:true,center:[0,0],zoom:12})
+  try{
+    const ctx=canvas.getContext('2d')!
+    async function check(layer:string|null,rgb?:number[]){
+      for(let i=0;i<3;i++){
+        view.resize()
+        await settle()
+        const hit=view.pick(480,300)
+        expect((hit?.layer??null)===layer,'changed layer pick')
+        const px=ctx.getImageData(480,300,1,1).data
+        if(rgb)expect(rgb.every((v,j)=>px[j]===v),'changed layer pixels')
+        else expect(px[0]===241 && px[1]===245 && px[2]===243,'cleared layer')
+      }
+    }
+    const point={type:'Point',coordinates:[0,0]}
+    view.addGeoJSON('red',point,{fill:'#ff0000'})
+    await check('red',[255,0,0])
+    view.addGeoJSON('blue',point,{fill:'#0000ff'})
+    await check('blue',[0,0,255])
+    view.moveLayer('red',1)
+    await check('red',[255,0,0])
+    view.setStyle('red',{fill:'#00ff00'})
+    await check('red',[0,255,0])
+    view.setVisible('red',false)
+    await check('blue',[0,0,255])
+    view.removeLayer('blue')
+    await check(null)
+    view.addGeoJSON('blue',{type:'Feature',geometry:point,id:0,properties:{station:'水'}},{fill:'#0000ff'})
+    await check('blue',[0,0,255])
+    expect(view.pick(480,300)?.properties?.station==='水','replacement attributes')
+  }finally{view.destroy()}
+}
+
 export async function verifyRegression(){
   const bytes=await (await fetch('/map.wasm')).arrayBuffer()
-  const checks=[keyboard,hostEvents,pausedTiles,recovery,repeatedPicks,redrawAfterResize]
+  const checks=[keyboard,hostEvents,pausedTiles,recovery,repeatedPicks,redrawAfterResize,repeatedOverlay]
   const failures=[]
   for(const run of checks){
     try{await run(bytes)}catch(error){failures.push(run.name+' '+String(error))}

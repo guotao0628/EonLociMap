@@ -8,7 +8,7 @@ fn raster_pick(layers: &Layers, v: View, x: f64, y: f64) -> V {
             mask.fill(Color::TRANSPARENT);
             f.paint(&mut mask, v, (3.5 - x, 3.5 - y), &layer.style);
             if mask.pixels().iter().any(|p| p.alpha() > 0) {
-                return json!({"layer":layer.name,"index":i,"id":f.id,"type":f.kind,"properties":f.props});
+                return json!({"layer":layer.name,"index":i,"id":f.id,"type":f.kind,"properties":f.properties()});
             }
         }
     }

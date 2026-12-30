@@ -1,3 +1,4 @@
+mod overlay_cache;
 mod xyz_cache;
 use eonloci_core::View;
 use eonloci_render::{Pixmap, draw_into};
@@ -8,6 +9,7 @@ struct State {
     layers: Layers,
     io: Vec<u8>,
     surface: Option<Pixmap>,
+    overlays: overlay_cache::Cache,
     tiles: Vec<f64>,
     cache: eonloci_source::TileCache,
 }
@@ -98,11 +100,28 @@ impl State {
             let style: V = serde_json::from_str(args.get(3).map_or("null", |v| v.get()))
                 .map_err(|e| e.to_string())?;
             self.layers.load(&name, args[2].get(), &style)?;
+            self.overlays.clear();
             return Ok(V::Null);
         }
         let a: V = serde_json::from_slice(&self.io).map_err(|e| e.to_string())?;
         let name = a[1].as_str().unwrap_or_default();
-        match a[0].as_str().unwrap_or_default() {
+        let op = a[0].as_str().unwrap_or_default();
+        // Keep read-only queries and tile requests independent of vector pixels.
+        // Default to invalidation for any future layer command.
+        if !matches!(
+            op,
+            "mapsInfo"
+                | "list"
+                | "pick"
+                | "fit"
+                | "tileInit"
+                | "tileReset"
+                | "tileStats"
+                | "tilePlan"
+        ) {
+            self.overlays.clear();
+        }
+        match op {
             op @ ("tileInit" | "tileReset" | "tileStats" | "tilePlan") => {
                 return self.xyz_command(op, &a);
             }
@@ -172,9 +191,10 @@ pub extern "C" fn overlay(w: u32, h: u32) -> *const u8 {
     }
     MAP.with_borrow_mut(|m| {
         let p = surface(&mut m.surface, w, h);
-        p.data_mut().fill(0);
-        m.layers.paint(p, m.v);
-        straight_rgba(p.data_mut());
+        m.overlays.draw(p, m.v, |p| {
+            m.layers.paint(p, m.v);
+            straight_rgba(p.data_mut());
+        });
         p.data().as_ptr()
     })
 }
@@ -182,23 +202,27 @@ pub extern "C" fn overlay(w: u32, h: u32) -> *const u8 {
 // sparse layer are clear. Check them a word at a time without requiring
 // alignment, and handle the short final block pixel by pixel.
 fn straight_rgba(data: &mut [u8]) {
-    for span in data.chunks_mut(64) {
-        if let Ok(block) = <&[u8; 64]>::try_from(&*span) {
-            let words = block.as_chunks::<8>().0;
-            if words
-                .iter()
-                .fold(0u64, |bits, word| bits | u64::from_ne_bytes(*word))
-                == 0
-            {
-                continue;
-            }
+    let (blocks, tail) = data.as_chunks_mut::<64>();
+    for block in blocks {
+        if block
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .fold(0u64, |bits, word| bits | u64::from_ne_bytes(*word))
+            != 0
+        {
+            convert_pixels(block);
         }
-        for px in span.as_chunks_mut::<4>().0 {
-            let a = px[3] as u32;
-            if a > 0 && a < 255 {
-                for x in &mut px[..3] {
-                    *x = ((*x as u32 * 255 + a / 2) / a) as u8
-                }
+    }
+    convert_pixels(tail);
+}
+
+fn convert_pixels(bytes: &mut [u8]) {
+    for px in bytes.as_chunks_mut::<4>().0 {
+        let a = px[3] as u32;
+        if a > 0 && a < 255 {
+            for x in &mut px[..3] {
+                *x = ((*x as u32 * 255 + a / 2) / a) as u8
             }
         }
     }
