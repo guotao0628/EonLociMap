@@ -18,6 +18,30 @@ const map = await createMap(document.querySelector('canvas'), bytes, {
 
 Use finite numeric inputs. Longitude precedes latitude. Use zoom 11–16 for the demo or 1–19 for XYZ. The canvas backing size is capped at 4096 pixels per axis. Call destroy on teardown. Each canvas owns its WASM instance. Frame and tile pointers are borrowed only until the next mutating call.
 
+## EonLociDB Maps · v0.1.0-alpha.6
+
+```ts
+import {createMap} from './map.js'
+
+const bytes = await (await fetch('./eonloci_wasm.wasm')).arrayBuffer()
+const response = await fetch('./maps.geojson')
+if (!response.ok) throw new Error('Missing Maps sample')
+const text = await response.text()
+const viewer = await createMap(document.querySelector('canvas')!,bytes,{blank:true})
+const info = viewer.addMaps('rain',text,4326,{radius:10})
+if (info.count > 0) viewer.fitLayer('rain')
+if (info.truncated) console.warn('Partial page')
+const version = viewer.mapsInfo('rain')?.version_id
+// On teardown call viewer.destroy()
+```
+
+- 包内 maps.geojson 是合成样例。实际联调可使用 [EonLociDB v0.1.2](https://github.com/guotao0628/EonLociDB/releases/tag/v0.1.2) 的 `geojson` 命令。先从查询和数据集确认 SRID 为 4326，按经度、纬度排列。导出文件本身不声明坐标系。SDK 不推断、不重投影，拒绝其他 SRID、冲突的 srid 和旧式 crs 字段。
+- 传入完整 UTF-8 文本。FeatureCollection 需有非空字符串 version_id 和布尔 truncated。每条 Feature 为二维 Point，字符串 id 在页内唯一且等于 properties.observation_id。如有 properties.point，须与坐标一致。保留嵌套 JSON 属性和 null。绝对值大于 9007199254740991 的属性数值请改用字符串。Web 单条命令上限 8 MiB，含文本转义和命令开销。
+- addMaps 成功时返回 MapsInfo。count 是本页条数。truncated 为 true 时应提示用户结果不完整。分页、版本选择与权限管理由宿主处理。空页可导入，跳过 fitLayer。失败时已有图层保持原状。普通 GeoJSON 请继续用 addGeoJSON，mapsInfo 对普通图层返回 null，对不存在的名称抛错。
+- 更新时配套替换 map.js、map.d.ts 和 WASM。回退到 alpha.5 先移除新增接口及类型引用，再恢复旧文件。旧版通用加载不会保留 Maps 页信息。
+
+Use the original GeoJSON text from a verified SRID 4326 query. The reader accepts one page of 2D points with unique string IDs matching properties.observation_id. Each pick preserves the ID and properties. The returned count covers the current page only. Check truncated before treating a result as complete. Skip fitLayer for an empty page. Loading never contacts a database or fetches more pages. The bundled example uses synthetic observations.
+
 ## GeoJSON
 
 ```ts

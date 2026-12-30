@@ -1,4 +1,5 @@
 //! Small local GeoJSON layers. Rendering and picking use the same paths.
+mod maps;
 mod polygon;
 use super::*;
 use serde_json::{Value as V, json};
@@ -342,6 +343,7 @@ impl Style {
 struct Layer {
     name: String,
     features: Vec<Feature>,
+    maps: Option<Box<maps::PageInfo>>,
     // Immutable, sorted feature indices. Style and layer changes need no rebuild.
     by_y: Vec<usize>,
     visible: bool,
@@ -409,9 +411,15 @@ impl Layers {
         } else {
             vec![Feature::parse(data)?]
         };
-        self.insert(name, features, style)
+        self.insert(name, features, style, None)
     }
-    fn insert(&mut self, name: &str, features: Vec<Feature>, style: &V) -> Result<()> {
+    fn insert(
+        &mut self,
+        name: &str,
+        features: Vec<Feature>,
+        style: &V,
+        maps: Option<Box<maps::PageInfo>>,
+    ) -> Result<()> {
         let mut by_y = Vec::new();
         if features.len() >= 128
             && features
@@ -428,6 +436,7 @@ impl Layers {
         self.0.push(Layer {
             name: name.into(),
             features,
+            maps,
             by_y,
             visible: true,
             style: Style::default().update(style)?,
@@ -468,7 +477,7 @@ impl Layers {
             }
             features.push(Feature::parse(&value).map_err(|e| format!("feature {i}: {e}"))?);
         }
-        self.insert(name, features, style)
+        self.insert(name, features, style, None)
     }
     pub fn list(&self) -> V {
         V::Array(

@@ -6,6 +6,7 @@
   },
   "files": [
     "lifecycle.ts",
+    "maps-test.ts",
     "example.ts"
   ]
 }

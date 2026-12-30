@@ -108,7 +108,14 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                                 y - h as f64 / 2.,
                             )
                         });
-                        let label = if hit.is_null() {
+                        let maps = APP.with_borrow(|a| a.scene.as_ref().unwrap().maps_label());
+                        let label = if let Some(meta) = maps {
+                            if hit.is_null() {
+                                format!("EonLociMap | {meta}")
+                            } else {
+                                format!("EonLociMap | {meta} | id={}", hit["id"])
+                            }
+                        } else if hit.is_null() {
                             String::from("EonLociMap")
                         } else {
                             format!(
@@ -203,6 +210,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     }
 }
 fn create_window(scene: Scene, visibility: WINDOW_STYLE) -> HWND {
+    let label = scene.maps_label();
     APP.with_borrow_mut(|a| {
         a.view = scene.home;
         a.scene = Some(scene)
@@ -236,6 +244,13 @@ fn create_window(scene: Scene, visibility: WINDOW_STYLE) -> HWND {
             null_mut(),
         );
         assert!(!h.is_null());
+        if let Some(meta) = label {
+            let title: Vec<u16> = format!("EonLociMap | {meta}")
+                .encode_utf16()
+                .chain([0])
+                .collect();
+            SetWindowTextW(h, title.as_ptr());
+        }
         h
     }
 }
@@ -338,6 +353,36 @@ fn native_window_input() {
         assert_ne!(APP.with_borrow(|a| a.view.pixel()), v.pixel());
         SendMessageW(h, WM_KEYDOWN, 32, 0);
         assert_eq!(APP.with_borrow(|a| a.view.pixel()), v.pixel());
+        let mut layers = Layers::default();
+        layers
+            .add_maps(
+                "file",
+                include_str!("../../../fixtures/maps.geojson"),
+                4326,
+                &Default::default(),
+            )
+            .unwrap();
+        let home = View::new(110.02, 30.04, 15.);
+        APP.with_borrow_mut(|a| {
+            a.view = home;
+            a.scene = Some(Scene {
+                layers,
+                home,
+                local: true,
+                raster: None,
+            });
+        });
+        let pt = coords(rect.right / 2, rect.bottom / 2);
+        SendMessageW(h, WM_LBUTTONDOWN, 1, pt);
+        SendMessageW(h, WM_LBUTTONUP, 0, pt);
+        let n = GetWindowTextW(h, title.as_mut_ptr(), 256);
+        let caption = String::from_utf16_lossy(&title[..n as usize]);
+        assert!(
+            caption.contains("truncated=true")
+                && caption.contains("sample-01")
+                && caption.contains("90071992547409931234")
+        );
+        assert!(!caption.contains("rain_mm"));
         assert_ne!(DestroyWindow(h), 0);
     }
 }

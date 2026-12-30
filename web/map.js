@@ -75,6 +75,8 @@ function bindHost(view, signal, release) {
         setXYZ: v => live().setXYZ(v),
         refreshXYZ: () => live().refreshXYZ(),
         tileStats: () => live().tileStats(),
+        addMaps: (...args) => live().addMaps(...args),
+        mapsInfo: (...args) => live().mapsInfo(...args),
         addGeoJSON: (...args) => live().addGeoJSON(...args),
         listLayers: () => live().listLayers(),
         setVisible: (...args) => live().setVisible(...args),
@@ -109,7 +111,7 @@ function mount(canvas, ctx, m, options) {
         return value;
     }
     function call(...args) {
-        const data = encoder.encode(JSON.stringify(args, args[0] === 'add' ? geoValue : undefined));
+        const data = encoder.encode(JSON.stringify(args, args[0] === 'add' || args[0] === 'addMaps' ? geoValue : undefined));
         if (data.length > 8 * 1024 * 1024)
             throw new Error('8 MiB limit');
         const addr = m.input(data.length);
@@ -494,6 +496,12 @@ function mount(canvas, ctx, m, options) {
                 data = JSON.parse(data.replace(/^\uFEFF/, ''));
             change('add', name, data, style);
         },
+        addMaps(name, text, srid, style) {
+            const info = call('addMaps', name, text, srid, style);
+            schedule();
+            return info;
+        },
+        mapsInfo: name => call('mapsInfo', name),
         listLayers: () => call('list'),
         setVisible: (name, b) => change('visible', name, b),
         setStyle: (name, s) => change('style', name, s),

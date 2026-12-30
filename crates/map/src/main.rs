@@ -15,6 +15,14 @@ struct Scene {
     raster: Option<Raster>,
 }
 impl Scene {
+    fn maps_label(&self) -> Option<String> {
+        let info = self.layers.maps_info("file").ok()?;
+        let truncated = info["truncated"].as_bool()?;
+        Some(format!(
+            "Maps | EPSG:4326 | truncated={} | count={} | version_id={}",
+            truncated, info["count"], info["version_id"]
+        ))
+    }
     fn render(&mut self, v: View, w: u32, h: u32, previous: Option<Pixmap>) -> Pixmap {
         let mut p = previous
             .filter(|p| p.width() == w && p.height() == h)
@@ -40,6 +48,7 @@ fn main() -> Result<(), String> {
     };
     let mut smoke = false;
     let mut rgba = false;
+    let mut inspect = None;
     let mut args = std::env::args().skip(1);
     let mut templates = vec![];
     let mut limits = Limits::default();
@@ -77,15 +86,58 @@ fn main() -> Result<(), String> {
             smoke = true;
             continue;
         }
-        let text = std::fs::read_to_string(&arg).map_err(|e| e.to_string())?;
+        if arg == "--maps-pick" {
+            let mut coordinate = |limit: f64| {
+                args.next()
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .filter(|x| x.abs() <= limit)
+                    .ok_or("expected Maps longitude and latitude")
+            };
+            inspect = Some(View::new(coordinate(180.)?, coordinate(90.)?, 18.));
+            smoke = true;
+            continue;
+        }
+        let maps = arg == "--maps";
+        if scene.local && (maps || scene.layers.maps_info("file")?.is_object()) {
+            return Err("open one Maps page at a time".into());
+        }
+        let path = if maps {
+            if args.next().as_deref() != Some("4326") {
+                return Err("use --maps 4326 FILE for a verified longitude/latitude export".into());
+            }
+            args.next().ok_or("missing Maps file")?
+        } else {
+            arg
+        };
+        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let mut layers = Layers::default();
-        layers.load("file", &text, &Default::default())?;
+        let empty = if maps {
+            layers.add_maps("file", &text, 4326, &Default::default())?["count"] == 0
+        } else {
+            layers.load("file", &text, &Default::default())?;
+            false
+        };
         scene = Scene {
-            home: layers.fit("file", 960, 600)?,
+            home: if empty {
+                View::new(0., 0., 1.)
+            } else {
+                layers.fit("file", 960, 600)?
+            },
             layers,
             local: true,
             raster: None,
         };
+    }
+    if let Some(at) = inspect {
+        if rgba
+            || !templates.is_empty()
+            || !scene.local
+            || scene.layers.maps_info("file")?.is_null()
+        {
+            return Err("--maps-pick requires a Maps page without --rgba or --xyz".into());
+        }
+        println!("{}", scene.layers.pick(at, 0., 0.));
+        return Ok(());
     }
     if !templates.is_empty() {
         if !scene.local {
@@ -127,6 +179,11 @@ fn main() -> Result<(), String> {
                 .lock()
                 .write_all(p.data())
                 .map_err(|e| e.to_string());
+        }
+        if scene.local
+            && let Some(label) = scene.maps_label()
+        {
+            println!("{label}");
         }
         println!(
             "{} x {} RGBA OK {}",

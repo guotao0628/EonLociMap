@@ -10,7 +10,7 @@ EonLociMap is an open-source mapping library. The Windows x64 and Web previews s
 
 [在线体验](https://guotao0628.github.io/EonLociMap-website/) · [English demo](https://guotao0628.github.io/EonLociMap-website/?lang=en) · [Web SDK](web/) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
-**[v0.1.0-alpha.5 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.5)**
+**[v0.1.0-alpha.6 开发预览 · Windows x64 / Web SDK](https://github.com/guotao0628/EonLociMap/releases/tag/v0.1.0-alpha.6)**
 
 Windows 便携程序未签名，仅供开发测试。解压后运行 `eonloci-map.exe`。旧预览用户请显式选择新标签，保留原目录以便回退。
 
@@ -32,6 +32,20 @@ The Web SDK ships as compiled JavaScript with TypeScript declarations. The host 
 cargo run --locked --release -p eonloci-map
 cargo run --locked --release -p eonloci-map -- fixtures/river.geojson
 ```
+
+## EonLociDB Maps · GeoJSON
+
+从已核实为 EPSG:4326 的查询导出一页观测点，按经度、纬度传入。下载包附带独立的[合成样例](fixtures/maps.geojson)，用下面的命令在解压目录打开。
+
+```powershell
+.\eonloci-map.exe --maps 4326 maps.geojson
+.\eonloci-map.exe --smoke --maps 4326 maps.geojson
+.\eonloci-map.exe --maps 4326 maps.geojson --maps-pick 110.02 30.04
+```
+
+标题栏和自检输出保留版本、页内数量和截断标志。显式使用 `--maps-pick` 会在缩放级别 18 以所给经纬度为视图中心，输出该像素拾取到的要素和属性。请留意输出中的数据。Web 使用 [addMaps 与 mapsInfo](web/README.md)。导入操作只读本地数据，不连接数据库，也不自动补齐截断页。
+
+The Windows viewer and Web SDK read a single EonLociDB Maps observation page. Verify the query SRID before import. Use the CLI's `geojson` export with longitude first. A truncated page contains only part of a result. The included file is synthetic and works without a database.
 
 ## XYZ 瓦片
 

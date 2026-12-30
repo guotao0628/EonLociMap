@@ -108,6 +108,15 @@ impl State {
             }
             "demo" => self.layers = demo(),
             "add" => self.layers.add(name, &a[2], &a[3])?,
+            "addMaps" => {
+                let data = a[2].as_str().ok_or("expected Maps GeoJSON text")?;
+                let srid = a[3]
+                    .as_u64()
+                    .and_then(|v| u32::try_from(v).ok())
+                    .ok_or("expected Maps SRID")?;
+                return self.layers.add_maps(name, data, srid, &a[4]);
+            }
+            "mapsInfo" => return self.layers.maps_info(name),
             "visible" => self
                 .layers
                 .visible(name, a[2].as_bool().ok_or("expected boolean")?)?,

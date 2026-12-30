@@ -1,8 +1,12 @@
 # Changelog
 
-## 未发布
+## v0.1.0-alpha.6 · EonLociDB Maps 观测页
 
-- 在首页区分当前二维预览与[后续规划](ROADMAP.md)。Web 示例标明合成数据，点选时只显示示例名称和几何类型。SDK 的拾取接口保持不变。
+- Windows 增加 `--maps 4326 FILE` 和可选的 `--maps-pick LON LAT`。Web 增加 addMaps、mapsInfo 及 MapsInfo 类型。支持明确坐标参考的二维点，保留版本、截断标志、ID 和属性。普通 GeoJSON 入口保持可用。
+- 两端提供合成的截断页样例。可另用 EonLociDB CLI 导出的完整页、截断页和空页。只导入单页文件，无需数据库连接。
+- 更新时替换完整 SDK。回退至 alpha.5 时移除 Maps 命令或 API 及类型引用，恢复旧目录。旧版通用加载不提供页信息。
+
+- 在首页区分当前二维预览与[后续规划](ROADMAP.md)。Web 街区示例标明合成数据，点选时只显示示例名称和几何类型。SDK 的拾取接口保持不变。
 
 ## v0.1.0-alpha.5 · Web SDK 与宿主生命周期
 

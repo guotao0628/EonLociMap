@@ -15,6 +15,8 @@ async function main(){
       page.on('pageerror',e=>errors.push(e.message))
       await page.route('**/*',r=>{
         const path=new URL(r.request().url()).pathname
+        if(path==='/maps.geojson')return r.fulfill({body:readFileSync(process.env.MAP_PAGE||'fixtures/maps.geojson'),contentType:'application/geo+json'})
+        if(path==='/maps-test.js')return r.fulfill({body:readFileSync('target/host/maps-test.js'),contentType:'text/javascript'})
         if(path==='/lifecycle.js')return r.fulfill({body:readFileSync('target/host/lifecycle.js'),contentType:'text/javascript'})
         if(path==='/map.js')return r.fulfill({body:js,contentType:'text/javascript'})
         if(path==='/map.wasm')return r.fulfill({body:wasm,contentType:'application/wasm'})
@@ -141,6 +143,8 @@ async function main(){
       await page.mouse.up()
       assert.deepEqual(await page.evaluate(()=>window.hits),['A'])
       await page.evaluate(()=>window.viewer.destroy())
+      await page.evaluate(async()=> (await import('/maps-test.js')).verifyMaps())
+      console.log('Maps page, invalid inputs, empty page and metadata OK',dpr,'DPR')
       const lifecycle=await page.evaluate(async()=> (await import('/lifecycle.js')).verifyHost())
       await page.evaluate(async()=> (await import('/lifecycle.js')).beginInput())
       const x=(445+10)*.75, y=(366+10)*.75

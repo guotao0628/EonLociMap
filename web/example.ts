@@ -9,10 +9,11 @@ const bytes=await (await fetch('./eonloci_wasm.wasm')).arrayBuffer()
 let owner:AbortController|undefined
 let map:MapView|undefined
 let tiles=false
+let observations=false
 function controls(){
   toggle.disabled=false
   toggle.textContent=owner?'卸载 / Unmount':'挂载 / Mount'
-  for(const id of ['reset','district','tiles'])button(id).disabled=!map
+  for(const id of ['reset','district','tiles','maps'])button(id).disabled=!map
   button('tiles').textContent=tiles?'刷新瓦片 / Refresh tiles':'编号瓦片 / XYZ tiles'
 }
 function unmount(){
@@ -28,11 +29,19 @@ async function mount(){
   controls()
   info.textContent='加载中 / Loading'
   try{
+    let pageLabel=''
     const instance=await createMap(canvas,bytes,{
       signal:current.signal,
+      blank:observations,
       ...(tiles?{xyz:'./tiles/{z}/{x}/{y}.png',center:[0,0] as [number,number],zoom:1}:{}),
       onPick(hit){
         if(tiles)return
+        if(observations){
+          const {station_id,rain_mm}=hit?.properties??{}
+          const selection=hit?' · '+station_id+' · '+rain_mm+' mm':''
+          info.textContent=pageLabel+selection
+          return
+        }
         if(!hit){
           info.textContent='未选中要素 / No feature'
           return
@@ -43,8 +52,18 @@ async function mount(){
       }
     })
     if(current.signal.aborted)return
+    if(observations){
+      const response=await fetch('./maps.geojson',{signal:current.signal})
+      if(!response.ok)throw new Error('Missing sample')
+      const text=await response.text()
+      if(current.signal.aborted)return
+      const page=instance.addMaps('rain',text,4326,{radius:10})
+      if(page.count)instance.fitLayer('rain')
+      pageLabel=[page.version_id,'EPSG:'+page.srid,page.count+' 站 / stations',
+        page.truncated?'部分结果 / Partial page':'完整页 / Complete page'].join(' · ')
+    }
     map=instance
-    info.textContent=tiles?'离线编号瓦片只有第 1 级。 / Zoom 1 only.':'拖动、滚轮缩放或点击站点 / Drag, scroll or inspect a stop'
+    info.textContent=observations?pageLabel:tiles?'离线编号瓦片只有第 1 级。 / Zoom 1 only.':'拖动、滚轮缩放或点击站点 / Drag, scroll or inspect a stop'
     controls()
   }catch{
     if(current.signal.aborted)return
@@ -55,11 +74,13 @@ async function mount(){
 toggle.onclick=()=>owner?unmount():void mount()
 button('tiles').onclick=()=>{
   if(tiles)return map?.refreshXYZ()
+  observations=false
   tiles=true
   void mount()
 }
-button('district').onclick=()=>{tiles=false;void mount()}
-button('reset').onclick=()=>map?.reset()
+button('maps').onclick=()=>{tiles=false;observations=true;void mount()}
+button('district').onclick=()=>{tiles=false;observations=false;void mount()}
+button('reset').onclick=()=>observations?map?.fitLayer('rain'):map?.reset()
 addEventListener('pagehide',e=>{if(!e.persisted)unmount()})
 addEventListener('pageshow',e=>{if(e.persisted)map?.resize()})
 void mount()

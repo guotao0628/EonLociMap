@@ -1,8 +1,9 @@
 # EonLociMap · 开发路线
 
-## 当前预览 · v0.1.0-alpha.5
+## 当前预览 · v0.1.0-alpha.6
 
 - Windows x64 和 WebAssembly 共用 Rust 视图及 CPU 绘制代码。
+- Windows 和 Web 导入单页 EonLociDB Maps 观测点，保留版本、截断标志、字符串 ID 与属性。查询和分页由宿主处理。
 - Web SDK 提供 TypeScript 声明、宿主取消信号和画布尺寸监听。可在挂载前取消、反复卸载及重新挂载。
 - 在离线合成街区拖动、缩放、切换图层并点选站点。用同一份 [GeoJSON](fixtures/river.geojson) 比较两个平台的结果。
 - 载入本地点线面、多部件及带洞面，支持图层样式、排序、拾取和跨日期线定位。两端支持 XYZ 瓦片请求、失败恢复及有界内存缓存。
