@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0 · Windows x64 与 Web SDK
+
+- 首个正式版支持二维 CPU 绘制、GeoJSON 图层和拾取、XYZ 瓦片、Web 宿主生命周期及单页 EonLociDB Maps 导入。
+- 读取 GeoJSON 集合时复用属性和字符串 ID，减少临时复制。Web 透明图层按块跳过空白像素，补充透明度、非整块尺寸、隐藏和重绘测试。
+- 沿用 beta.2 的命令行参数与 Web 类型声明。Windows x64 便携程序未签名。升级请解压到独立目录，回退时恢复整套旧文件。
+
+First formal 2D release for Windows x64 and Web. GeoJSON loading moves owned properties and string IDs into the layer. The WASM overlay skips transparent blocks. Keep the matched SDK files together when upgrading or rolling back. The Windows portable app is unsigned.
+
 ## v0.1.0-beta.2 · 点拾取和连续操作
 
 - Windows 与 WASM 共用点拾取优化。确定命中填充区域时跳过掩膜绘制，完全透明的图层不参与拾取。其他候选按需使用原来的像素检查。

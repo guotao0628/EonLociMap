@@ -1,8 +1,8 @@
 # EonLociMap · 开发路线
 
-## 当前预览 · v0.1.0-beta.2
+## 当前正式版 · v0.1.0
 
-首版范围为 Windows x64 与 Web 二维地图，详见[功能与平台说明](README.md)。Beta 阶段保持 beta.1 的公开参数和类型声明。本轮优化填充点拾取，验证连续操作、视图和图层状态切换。
+首版范围为 Windows x64 与 Web 二维地图，详见[功能与平台说明](README.md)。本版沿用 beta.2 的命令行参数和 Web 接口，减少导入 GeoJSON 时的属性复制，改善稀疏图层的绘制路径。
 
 - Windows x64 和 WebAssembly 共用 Rust 视图及 CPU 绘制代码。
 - Windows 和 Web 导入单页 EonLociDB Maps 观测点，保留版本、截断标志、字符串 ID 与属性。查询和分页由宿主处理。
@@ -33,6 +33,6 @@ The planned library shares sources, styles and selection across flat, tilted and
 
 后续将重点评估大规模混合几何、瓦片持久化、长时间运行稳定性和外部数据互操作。GPU 渲染、多投影、编辑工具、矢量瓦片及时间轴仍在规划中。
 
-The preview targets small local datasets. Large-layer performance, persistent tile caching and interoperability are areas for further testing. GPU rendering, additional projections, editing, vector tiles and time controls are planned.
+This release targets small local datasets. Large-layer performance, persistent tile caching and interoperability are areas for further testing. GPU rendering, additional projections, editing, vector tiles and time controls are planned.
 
 [使用示例](README.md) · [Web SDK](web/README.md) · [更新记录](CHANGELOG.md)

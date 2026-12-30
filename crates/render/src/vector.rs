@@ -38,7 +38,7 @@ fn line(v: &V) -> Result<Vec<Pos>> {
     Ok(points)
 }
 impl Feature {
-    fn parse(f: &V) -> Result<Self> {
+    fn validate(f: &V) -> Result<(&'static str, Geometry)> {
         let g = if f["type"] == "Feature" {
             &f["geometry"]
         } else {
@@ -89,11 +89,26 @@ impl Feature {
         if !f["properties"].is_null() && !f["properties"].is_object() {
             return Err("invalid properties".into());
         }
+        Ok((kind, geometry))
+    }
+    fn parse(f: &V) -> Result<Self> {
+        let (kind, geometry) = Self::validate(f)?;
         Ok(Self {
             kind,
             geometry,
             props: f["properties"].clone(),
             id: f["id"].clone(),
+        })
+    }
+    // A streamed row is discarded after conversion. Keep its attribute
+    // allocations instead of duplicating the property tree and string ID.
+    fn from_row(mut row: V) -> Result<Self> {
+        let (kind, geometry) = Self::validate(&row)?;
+        Ok(Self {
+            kind,
+            geometry,
+            props: row.get_mut("properties").map_or(V::Null, V::take),
+            id: row.get_mut("id").map_or(V::Null, V::take),
         })
     }
     fn paint(&self, p: &mut Pixmap, v: View, origin: Pos, s: &Style) {
@@ -500,7 +515,7 @@ impl Layers {
             if value["type"] != "Feature" {
                 return Err(format!("expected Feature at {i}"));
             }
-            features.push(Feature::parse(&value).map_err(|e| format!("feature {i}: {e}"))?);
+            features.push(Feature::from_row(value).map_err(|e| format!("feature {i}: {e}"))?);
         }
         self.insert(name, features, style, None)
     }
@@ -541,7 +556,7 @@ impl Layers {
         if w == 0 || h == 0 {
             return Err("empty viewport".into());
         }
-        let mut spans = Vec::new();
+        let mut spans = Vec::with_capacity(layer.features.len());
         let mut lo = (0., f64::INFINITY);
         let mut hi = (0., f64::NEG_INFINITY);
         for f in &layer.features {
@@ -813,6 +828,26 @@ mod tests {
         l.style("wrap", &json!({"fill":"#00000000","stroke":"#00000000"}))
             .unwrap();
         assert_eq!(l.pick(v, x, y), V::Null);
+    }
+    #[test]
+    fn streamed_attributes_match_borrowed_features() {
+        let view = View::new(0., 0., 12.);
+        for mut row in [
+            json!({}),
+            json!({"id":0,"properties":null}),
+            json!({"id":"9007199254740993","properties":{"label":"山","a":[null,{"v":0}]}}),
+        ] {
+            row["type"] = json!("Feature");
+            row["geometry"] = json!({"type":"Point","coordinates":[0,0]});
+            let data = json!({"type":"FeatureCollection","features":[row]});
+            let mut borrowed = Layers::default();
+            let mut streamed = Layers::default();
+            borrowed.add("f", &data, &V::Null).unwrap();
+            streamed.load("f", &data.to_string(), &V::Null).unwrap();
+            let hit = streamed.pick(view, 0., 0.);
+            assert!(!hit.is_null());
+            assert_eq!(hit, borrowed.pick(view, 0., 0.));
+        }
     }
     #[test]
     fn raw_collection_load_is_atomic() {

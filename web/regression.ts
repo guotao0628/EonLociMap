@@ -151,9 +151,43 @@ async function repeatedPicks(bytes:ArrayBuffer){
   }finally{view.destroy()}
 }
 
+async function redrawAfterResize(bytes:ArrayBuffer){
+  const saved=canvas.style.cssText
+  const view=await createMap(canvas,bytes,{blank:true,center:[0,0],zoom:12})
+  try{
+    const ctx=canvas.getContext('2d')!
+    const pixels=()=>ctx.getImageData(0,0,canvas.width,canvas.height).data
+    canvas.style.width='321px'
+    canvas.style.height='201px'
+    view.resize()
+    await settle()
+    const empty=pixels()
+    view.addGeoJSON('point',{type:'Point',coordinates:[0,0]},{fill:'#1267bc7f'})
+    await settle()
+    const painted=pixels()
+    expect(painted.length===321*201*4 && painted.some((v,i)=>v!==empty[i]),'paint on odd size')
+    for(let i=0;i<6;i++){
+      canvas.style.width=i%2?'0px':'512px'
+      view.resize()
+      await settle()
+      expect(canvas.width===(i%2?0:512),'resize backing width')
+      canvas.style.width='321px'
+      view.setVisible('point',i%2===0)
+      view.resize()
+      await settle()
+      const expected=i%2?empty:painted
+      const actual=pixels()
+      expect(actual.length===expected.length && actual.every((v,k)=>v===expected[k]),'stale overlay after resize')
+    }
+  }finally{
+    view.destroy()
+    canvas.style.cssText=saved
+  }
+}
+
 export async function verifyRegression(){
   const bytes=await (await fetch('/map.wasm')).arrayBuffer()
-  const checks=[keyboard,hostEvents,pausedTiles,recovery,repeatedPicks]
+  const checks=[keyboard,hostEvents,pausedTiles,recovery,repeatedPicks,redrawAfterResize]
   const failures=[]
   for(const run of checks){
     try{await run(bytes)}catch(error){failures.push(run.name+' '+String(error))}

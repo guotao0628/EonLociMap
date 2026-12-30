@@ -174,26 +174,60 @@ pub extern "C" fn overlay(w: u32, h: u32) -> *const u8 {
         let p = surface(&mut m.surface, w, h);
         p.data_mut().fill(0);
         m.layers.paint(p, m.v);
-        // Empty spans are common at large scales. Omit transparent runs.
-        for span in p.data_mut().chunks_mut(64) {
-            if span.len() == 64 && span == [0; 64] {
+        straight_rgba(p.data_mut());
+        p.data().as_ptr()
+    })
+}
+// Convert premultiplied RGBA for ImageData. Most 16-pixel blocks on a
+// sparse layer are clear. Check them a word at a time without requiring
+// alignment, and handle the short final block pixel by pixel.
+fn straight_rgba(data: &mut [u8]) {
+    for span in data.chunks_mut(64) {
+        if let Ok(block) = <&[u8; 64]>::try_from(&*span) {
+            let words = block.as_chunks::<8>().0;
+            if words
+                .iter()
+                .fold(0u64, |bits, word| bits | u64::from_ne_bytes(*word))
+                == 0
+            {
                 continue;
             }
-            for px in span.as_chunks_mut::<4>().0 {
-                let a = px[3] as u32;
-                if a > 0 && a < 255 {
-                    for x in &mut px[..3] {
-                        *x = ((*x as u32 * 255 + a / 2) / a) as u8
-                    }
+        }
+        for px in span.as_chunks_mut::<4>().0 {
+            let a = px[3] as u32;
+            if a > 0 && a < 255 {
+                for x in &mut px[..3] {
+                    *x = ((*x as u32 * 255 + a / 2) / a) as u8
                 }
             }
         }
-        p.data().as_ptr()
-    })
+    }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sparse_overlay_matches_pixel_conversion() {
+        for offset in 0..16 {
+            for alpha in 0..=255u8 {
+                let mut actual = vec![0u8; 64 * 2 + 4 * (offset + 1)];
+                let mut expected = actual.clone();
+                for i in [4 * offset, 128 + 4 * offset] {
+                    let px = [alpha, alpha / 2, alpha / 3, alpha];
+                    actual[i..i + 4].copy_from_slice(&px);
+                    expected[i..i + 4].copy_from_slice(&px);
+                    if alpha != 0 {
+                        for x in &mut expected[i..i + 3] {
+                            *x = (f64::from(*x) * 255. / f64::from(alpha)).round() as u8;
+                        }
+                    }
+                }
+                straight_rgba(&mut actual);
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+
     #[test]
     fn bounded_buffers() {
         assert!(input(MAX_INPUT + 1).is_null());

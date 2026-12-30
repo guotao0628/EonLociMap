@@ -1,6 +1,6 @@
 # Web SDK · 浏览器接入
 
-Copy map.js, map.d.ts and the built eonloci_wasm.wasm into the same public directory. Serve via HTTP. The canvas needs an explicit CSS size.
+For the packaged demo, serve the extracted directory over HTTP and open index.html. Check that the two station markers can be selected. For a custom host, copy map.js, map.d.ts and the built eonloci_wasm.wasm into the same public directory. Serve via HTTP. The canvas needs an explicit CSS size.
 
 ```html
 <canvas tabindex="0" style="width:100%;height:460px"></canvas>
@@ -18,17 +18,17 @@ const map = await createMap(document.querySelector('canvas'), bytes, {
 
 Use finite numeric inputs. Longitude precedes latitude. Use zoom 11–16 for the demo or 1–19 for XYZ. The canvas backing size is capped at 4096 pixels per axis. Call destroy on teardown. Each canvas owns its WASM instance. Frame and tile pointers are borrowed only until the next mutating call.
 
-## v0.1.0-beta.2 · 拾取与输入恢复 / Picking and input recovery
+## v0.1.0 · 拾取与输入恢复 / Picking and input recovery
 
 点选使用画布内容区的 CSS 像素坐标。点击落在填充点内部时可省去绘制拾取掩膜。空心点和边缘仍按像素判断。切换显隐、样式或移除图层后，下一次 pick 使用新状态。
 
 Use CSS pixels relative to the canvas content box. Hits inside filled points can skip the mask. Borders and hollow symbols still use raster coverage. Visibility and style updates apply to the next pick.
 
-沿用 beta.1 的 createMap 和 19 个 MapView 方法。为 canvas 设置 tabindex="0" 并提供明确的 CSS 宽高。聚焦后使用方向键平移、+ / - 缩放和 Home 复位。SDK 的 reset() 恢复创建地图时的初始视图，fitLayer() 不会改写该视图。包内观测页示例自行处理 Home，重新定位本页站点。
+沿用 beta.2 的 createMap 和 19 个 MapView 方法。为 canvas 设置 tabindex="0" 并提供明确的 CSS 宽高。聚焦后使用方向键平移、+ / - 缩放和 Home 复位。SDK 的 reset() 恢复创建地图时的初始视图，fitLayer() 不会改写该视图。包内观测页示例自行处理 Home，重新定位本页站点。
 
 - 宿主先调用 preventDefault() 时，地图跳过对应的键盘、滚轮和按下事件。Tab 保留给页面焦点导航。
 - setBlank(true) 后调用 refreshXYZ() 会释放旧瓦片，保持暂停。使用 setBlank(false) 恢复请求。显式设置非空新图源会退出暂停。
-- 输入校验失败后，保留可用图层，修正数据再试。更新和回退均应成套更换 map.js、map.d.ts、eonloci_wasm.wasm 和示例。回退目标为 beta.1。
+- 输入校验失败后，保留可用图层，修正数据再试。更新和回退均应成套更换 map.js、map.d.ts、eonloci_wasm.wasm 和示例。回退目标为 beta.2。
 
 Focus the canvas before using arrows, +, - or Home. reset() returns to the original view. The included Maps example refits its own layer on Home. Host code can cancel keyboard, wheel and pointer-down events before the SDK sees them. Refreshing while blank clears the tile cache and leaves requests paused until resumed. Update or restore the entire Web SDK together.
 
@@ -122,7 +122,7 @@ export function attach(canvas: HTMLCanvasElement, bytes: Uint8Array) {
 - 为每次挂载创建独立控制器，向宿主注册 dispose 后再等待 ready。已取消的 signal 会使 createMap 拒绝并返回取消原因。初始化期间取消会立即释放画布，已开始的 WASM 编译可能在后台完成，结果会被忽略。不得同时在同一画布上挂载多个实例。
 - 组件退出时调用控制器的 abort() 或实例的 destroy()。销毁可重复调用。其余方法对已销毁实例抛出错误。销毁会取消订阅、捕获、动画帧、瓦片请求与重试，断开实例引用，恢复挂载时的画布尺寸属性和未被宿主改动的 touch-action。画布位图会清空。移除 DOM 元素不会自动销毁实例。
 - 布局由 ResizeObserver 监听。resize() 可通知 SDK 在下一帧重新读取尺寸，多次调用合并。零宽高时暂停绘制与瓦片请求，pick 返回 null，fitLayer 需要非零尺寸。显示后自动恢复。失去指针捕获、取消手势或失去焦点时终止拖动，不触发点选。
-- pick(x,y) 从画布内容区左上角计量，zoom(delta,x,y) 从视口中心计量，向右和向下为正。DPR 1 和 2 都使用 CSS 像素，内部画布每轴最多 4096 像素。该策略保持与原预览相同的绘制分辨率。仅支持轴对齐的布局与正向缩放。
+- pick(x,y) 从画布内容区左上角计量，zoom(delta,x,y) 从视口中心计量，向右和向下为正。DPR 1 和 2 都使用 CSS 像素，内部画布每轴最多 4096 像素。仅支持轴对齐的布局与正向缩放。
 - 从源码构建时使用 TypeScript 7.0.2。运行 `tsc -p web` 生成 SDK 与声明，`tsc -p web/tsconfig.host.json` 在 target/host 生成示例与浏览器测试。回退到 alpha.4 时移除 signal、resize 及 MapView 类型引用，手动调用 destroy()，成对恢复 JS 和 WASM。
 
 Use one AbortController per host mount. Register cleanup immediately, before awaiting initialization. Abort cancels a pending mount or disposes a live map. A canvas can have one pending or active owner. Detaching a DOM node alone does not dispose the map. Call resize() after layout changes if you need an explicit refresh. The SDK also observes the content size. Coordinates use CSS pixels at both device scales. Pick from the top left and specify zoom anchors relative to the center. On teardown, destroy() is safe to repeat. Other methods reject use after disposal.
@@ -153,4 +153,4 @@ tileStats() 中 active、queued、ready、failed 分别为当前活动、排队�
 
 Each map owns its cache. Visible requests share a canonical tile ID across world copies. The defaults above bound concurrent loads, decoded pixels and entry count. Only cold entries are evicted. A cached ancestor may fill in while a child loads. After a terminal failure, call refreshXYZ() to retry. Switching templates preserves vector layers. Supply authorized endpoints and required attribution. The embedded four-tile example uses only zoom 1.
 
-Use the matching map.js and WASM build together. To roll back to beta.1, restore the complete previous SDK directory.
+Use the matching map.js and WASM build together. To roll back to beta.2, restore the complete previous SDK directory.
