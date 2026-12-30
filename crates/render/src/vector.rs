@@ -5,6 +5,7 @@ mod pick_tests;
 mod polygon;
 use super::*;
 use serde_json::{Value as V, json};
+use std::borrow::Cow;
 type Pos = (f64, f64);
 type Result<T> = std::result::Result<T, String>;
 enum Geometry {
@@ -405,7 +406,7 @@ struct Layer {
 impl Layer {
     // Only simple point layers are indexed. Keep the full scan for paths, small
     // collections and views covering most of the index.
-    fn candidates(&self, v: View, center: Pos, half: Pos) -> Option<Vec<usize>> {
+    fn candidates(&self, v: View, center: Pos, half: Pos) -> Option<Cow<'_, [usize]>> {
         if self.by_y.is_empty() {
             return None;
         }
@@ -425,16 +426,39 @@ impl Layer {
         if b - a > self.features.len() / 2 && half.0 > 4. {
             return None;
         }
-        let mut ids: Vec<_> = self.by_y[a..b]
+        let row = &self.by_y[a..b];
+        let dx = half.0 + pad;
+        // Equal latitudes are ordered west to east. A narrow query can
+        // borrow a single result without a scan, allocation or sort.
+        // Keep the periodic filter at either edge of the world.
+        if row.is_empty() {
+            return Some(Cow::Borrowed(row));
+        }
+        let local = qx > dx && qx + dx < world;
+        let slice = if local && at(row[0]).1 == at(row[row.len() - 1]).1 {
+            let start = row.partition_point(|&i| at(i).0 * scale - qx < -dx);
+            let end = row.partition_point(|&i| at(i).0 * scale - qx <= dx);
+            if end - start <= 1 {
+                return Some(Cow::Borrowed(&row[start..end]));
+            }
+            &row[start..end]
+        } else {
+            row
+        };
+        let mut ids: Vec<_> = slice
             .iter()
             .copied()
             .filter(|&i| {
-                let dx = at(i).0 * scale - qx;
-                (dx - world * (dx / world).round()).abs() <= half.0 + pad
+                let delta = at(i).0 * scale - qx;
+                if local {
+                    delta.abs() <= dx
+                } else {
+                    (delta - world * (delta / world).round()).abs() <= dx
+                }
             })
             .collect();
         ids.sort_unstable();
-        Some(ids)
+        Some(Cow::Owned(ids))
     }
 }
 #[derive(Default)]
@@ -480,11 +504,15 @@ impl Layers {
                 .all(|f| matches!(f.geometry, Geometry::Point(_)))
         {
             by_y.extend(0..features.len());
-            let y = |i: usize| match features[i].geometry {
-                Geometry::Point(p) => p.1,
+            let point = |i: usize| match features[i].geometry {
+                Geometry::Point(p) => p,
                 _ => unreachable!(),
             };
-            by_y.sort_unstable_by(|&a, &b| y(a).total_cmp(&y(b)));
+            by_y.sort_unstable_by(|&a, &b| {
+                let (ax, ay) = point(a);
+                let (bx, by) = point(b);
+                ay.total_cmp(&by).then_with(|| ax.total_cmp(&bx))
+            });
         }
         self.0.push(Layer {
             name: name.into(),
@@ -611,7 +639,7 @@ impl Layers {
         let origin = (p.width() as f64 / 2., p.height() as f64 / 2.);
         for l in self.0.iter().filter(|l| l.visible) {
             if let Some(ids) = l.candidates(v, (0., 0.), origin) {
-                for i in ids {
+                for &i in ids.iter() {
                     l.features[i].paint(p, v, origin, &l.style)
                 }
             } else {
@@ -632,7 +660,7 @@ impl Layers {
                 continue;
             }
             let ids = l.candidates(v, (x, y), (3.5, 3.5));
-            let n = ids.as_ref().map_or(l.features.len(), Vec::len);
+            let n = ids.as_ref().map_or(l.features.len(), |list| list.len());
             for rank in (0..n).rev() {
                 let i = ids.as_ref().map_or(rank, |list| list[rank]);
                 let f = &l.features[i];

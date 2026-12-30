@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.2 · 点图层拾取与变尺寸绘制
+
+- 纯点图层按纵坐标和横坐标排序。查询落在同一纬度且未跨越世界边界时，进一步缩小搜索范围。重叠点保持原来绘制和拾取顺序。
+- Web 在切换尺寸时复用合适的像素缓冲区。视图和尺寸精确匹配时可复用稀疏叠加层，所有尺寸共享同一缓存上限。图层变化立即清除相关画面。
+- Windows 参数、Web 类型声明和功能范围保持不变。Windows x64 程序未签名。回退时恢复完整的 v0.1.1 目录。
+
+Narrower point searches and bounded reuse of sparse overlays across resizes. Windows CLI and SDK interfaces are unchanged. Restore the complete v0.1.1 folder to roll back.
+
 ## v0.1.1 · 属性存储和重复绘制
 
 - 图层使用连续存储保存 GeoJSON 属性，保留空对象、空值、嵌套数据、字符串 ID 和拾取返回格式。

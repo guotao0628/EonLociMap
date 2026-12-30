@@ -55,11 +55,11 @@ dependencies = [
 
 [[package]]
 name = "eonloci-core"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "eonloci-map"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "eonloci-core",
  "eonloci-render",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "eonloci-render"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "eonloci-core",
  "serde_json",
@@ -79,19 +79,20 @@ dependencies = [
 
 [[package]]
 name = "eonloci-source"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "eonloci-core",
 ]
 
 [[package]]
 name = "eonloci-wasm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "eonloci-core",
  "eonloci-render",
  "eonloci-source",
  "serde_json",
+ "tiny-skia",
 ]
 
 [[package]]

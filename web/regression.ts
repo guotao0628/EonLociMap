@@ -166,6 +166,17 @@ async function redrawAfterResize(bytes:ArrayBuffer){
     await settle()
     const painted=pixels()
     expect(painted.length===321*201*4 && painted.some((v,i)=>v!==empty[i]),'paint on odd size')
+    for(let round=0;round<5;round++){
+      for(const [w,h] of [[201,321],[322,200],[321,201]]){
+        canvas.style.width=w+'px'
+        canvas.style.height=h+'px'
+        view.resize()
+        await settle()
+        expect(canvas.width===w && canvas.height===h,'resize shape')
+        expect(view.pick(w/2,h/2)?.layer==='point','resize hit')
+        if(w===321)expect(pixels().every((value,k)=>value===painted[k]),'revisited dimensions')
+      }
+    }
     for(let i=0;i<6;i++){
       canvas.style.width=i%2?'0px':'512px'
       view.resize()

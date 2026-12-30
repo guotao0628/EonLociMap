@@ -84,7 +84,15 @@ fn surface(slot: &mut Option<Pixmap>, w: u32, h: u32) -> &mut Pixmap {
         .as_ref()
         .is_some_and(|p| p.width() != w || p.height() != h)
     {
-        *slot = None
+        // Both draw_into and overlay overwrite every pixel. Keep one
+        // allocation across small resizes, but release a large canvas
+        // when switching to a much smaller one. Dimensions are validated.
+        let mut rgba = slot.take().unwrap().take();
+        let len = w as usize * h as usize * 4;
+        if len <= rgba.capacity() && rgba.capacity() <= (4 * len).max(256 * 1024) {
+            rgba.resize(len, 0);
+            *slot = Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(w, h).unwrap());
+        }
     }
     slot.get_or_insert_with(|| Pixmap::new(w, h).unwrap())
 }
@@ -260,5 +268,20 @@ mod tests {
         assert!(xyz(u32::MAX, u32::MAX).is_null());
         assert_eq!(value(3), 0.);
         assert!(!overlay(1, 1).is_null());
+    }
+
+    #[test]
+    fn nearby_sizes_reuse_storage_and_large_shrinks_release_it() {
+        let mut slot = None;
+        let p = surface(&mut slot, 961, 601);
+        let ptr = p.data().as_ptr();
+        for (w, h) in [(640, 360), (960, 600), (601, 961), (961, 601)] {
+            let p = surface(&mut slot, w, h);
+            assert_eq!(p.data().as_ptr(), ptr);
+            assert_eq!((p.width(), p.height()), (w, h));
+            assert_eq!(p.data().len(), (w * h * 4) as usize);
+        }
+        surface(&mut slot, 1, 1);
+        assert!(slot.unwrap().take().capacity() < 1024);
     }
 }

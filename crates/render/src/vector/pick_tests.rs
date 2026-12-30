@@ -93,3 +93,61 @@ fn repeated_queries_preserve_topmost_feature_and_recover() {
     layers.add("grid", &point(7, 0., 0.), &V::Null).unwrap();
     assert_eq!(layers.pick(v, 0., 0.)["id"], 7);
 }
+
+#[test]
+fn equal_latitudes_keep_paint_order_across_wrapped_queries() {
+    let mut layers = Layers::default();
+    let mut features: Vec<_> = (0..256)
+        .map(|i| point(i, (i * 73 % 256) as f64 - 128., 1.))
+        .collect();
+    for (i, lon) in [0.001, 0., 0., 179.999, -179.999].into_iter().enumerate() {
+        features.push(point(256 + i, lon, 1.));
+    }
+    layers
+        .add(
+            "row",
+            &json!({"type":"FeatureCollection","features":features}),
+            &V::Null,
+        )
+        .unwrap();
+    let mut queries = vec![];
+    for lon in [0., 179.999, -179.999, 31., -61.5] {
+        let v = View::new(lon, 1., 12.5);
+        for dx in [0., 3.25, 11., 40., -v.world(), v.world()] {
+            queries.push((v, dx));
+        }
+    }
+    for style in [
+        json!({"radius":8}),
+        json!({"radius":12,"fill":"#ffffff00","width":2}),
+    ] {
+        layers.style("row", &style).unwrap();
+        for &(v, x) in &queries {
+            assert_eq!(layers.pick(v, x, 0.), raster_pick(&layers, v, x, 0.));
+        }
+    }
+}
+
+#[test]
+fn indexed_single_hits_borrow_and_mixed_rows_match_the_mask() {
+    let mut layers = Layers::default();
+    let features: Vec<_> = (0..256)
+        .map(|i| point(i, (i % 128) as f64 / 20., (i / 128) as f64 / 100.))
+        .collect();
+    layers
+        .add(
+            "points",
+            &json!({"type":"FeatureCollection","features":features}),
+            &V::Null,
+        )
+        .unwrap();
+    let v = View::new(1., 0., 12.);
+    let one = layers.0[0].candidates(v, (0., 0.), (3.5, 3.5));
+    assert!(matches!(one, Some(Cow::Borrowed([20]))));
+    for z in [6., 7.25, 9., 12.] {
+        let v = View::new(1., 0., z);
+        for x in [-13., 0., 5.5, 12., 42.] {
+            assert_eq!(layers.pick(v, x, 0.), raster_pick(&layers, v, x, 0.));
+        }
+    }
+}

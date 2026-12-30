@@ -10,6 +10,12 @@ Run the commands in [README](README.md) on Windows x64 with a release build. The
 - 原生端用与应用相同的 Layers::paint 和 Layers::pick。为保证新旧版比较一致，原生计时每帧都新建透明 Pixmap，不含窗口展示。WASM 由 Node.js 驱动，调用 overlay，包含透明通道转换；拾取包含 JSON 命令往返。两端均不含网络、DOM 和显示器合成。
 - Windows 统计进程峰值工作集，WASM 统计实例线性内存高水位，不含 JS 堆。两种指标分别做版本内对比，不应横向等同。
 
+## v0.1.2 与 v0.1.1
+
+- 万点变化落点测试交替运行两版。每轮预热 200 次后测 10,000 次命中，依次选择中心附近 5 列 × 3 行，在横向 ±4 和纵向 ±3 像素内改变落点。以原始要素 ID 校验。重复中心、变化落点和空白查询分别统计。
+- 使用下方三种画布尺寸复测重复路线。另在每帧切换尺寸的同时平移 (3, 0.125) 像素，连续进入新视图。每组预热 60 帧，再逐帧对比 1,200 帧的 RGBA 并检查线性内存。独立长时运行中交替执行绘制和拾取，核对结果及资源变化。
+- Separate stationary clicks from moving clicks. Compare resizes with recurring cameras and continuous movement independently. Measure only overlay generation and check pixels outside the timed section. See the [published results](https://guotao0628.github.io/EonLociMap-website/bench-en.html) for hardware and sample limits.
+
 ## v0.1.1 与 v0.1.0
 
 沿用下方 20 组交替测试。固定尺寸平移脚本每 20 帧往返一次，适用于复测重复视图。另以 960 × 600 每帧移动 (3, 0.125) 像素，预热 60 帧后比较 1,200 个连续新视图。对照不同尺寸时，按 960 × 600、961 × 601、640 × 360 循环，每种尺寸连续绘制 20 帧。对照每一帧 RGBA，分别记录耗时与 WASM 线性内存。Windows 同输入另测 60 组独立进程，合并 80 组报告峰值工作集的中位数、P95 和最大值。

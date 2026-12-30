@@ -1,8 +1,8 @@
 # EonLociMap · 开发路线
 
-## 当前正式版 · v0.1.1
+## 当前正式版 · v0.1.2
 
-首版范围为 Windows x64 与 Web 二维地图，详见[功能与平台说明](README.md)。本版沿用 v0.1.0 的命令行参数和 Web 接口，紧凑存放要素属性，并在 Web 上复用相同尺寸下的重复稀疏画面。
+首版范围为 Windows x64 与 Web 二维地图，详见[功能与平台说明](README.md)。本版沿用 v0.1.1 的命令行参数和 Web 接口，优化纯点图层拾取和画布尺寸变化时的绘制。
 
 - Windows x64 和 WebAssembly 共用 Rust 视图及 CPU 绘制代码。
 - Windows 和 Web 导入单页 EonLociDB Maps 观测点，保留版本、截断标志、字符串 ID 与属性。查询和分页由宿主处理。
